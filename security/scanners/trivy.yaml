@@ -1,0 +1,15 @@
+# trivy <fs|image|config> --config security/scanners/trivy.yaml
+severity: [UNKNOWN, LOW, MEDIUM, HIGH, CRITICAL]   # report everything; the gate decides what blocks
+scan:
+  scanners: [vuln, misconfig, secret, license]
+  skip-dirs: [security/test-fixtures, .git, node_modules]
+vulnerability:
+  ignore-unfixed: false
+  vex: []
+license:
+  # ORT can replace this for full license compliance; these are flagged to the gate as high.
+  forbidden: [AGPL-3.0, SSPL-1.0, CC-BY-NC-4.0]
+format: json
+exit-code: 0   # never fail here: pipeline_kit gate owns the decision so exceptions/baselines apply
+cache:
+  dir: .trivycache

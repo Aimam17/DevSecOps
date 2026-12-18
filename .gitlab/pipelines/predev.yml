@@ -1,0 +1,41 @@
+# Predev Branch -> Merge Request -> Dev Security Scan Policy -> (No Critical) Dev | (New Critical) Dev-Lead Approval.
+validate:
+  extends: .validate-branch-and-commits
+unit-tests:
+  extends: .unit-tests
+lint-iac:
+  extends: .lint-iac
+terraform-validate:
+  extends: .terraform-validate
+  rules:
+    - changes: ["terraform/**/*", "governance/**/*.tf", "vault/terraform/**/*", "monitoring/datadog/**/*.tf"]
+
+gitleaks:
+  extends: .gitleaks
+semgrep:
+  extends: .semgrep
+trivy-fs:
+  extends: .trivy-fs
+checkov:
+  extends: .checkov
+
+dev-security-scan-policy:
+  extends: .security-gate
+  needs: [gitleaks, semgrep, trivy-fs, checkov]
+  variables:
+    GATE_BRANCH: predev
+    BASELINE_REF: dev
+  # exit 2 = New Critical awaiting Dev-Lead Approval: shown as a warning; the MR approval policy blocks the merge.
+  allow_failure:
+    exit_codes: [2]
+  script:
+    - !reference [.security-gate, script]
+    - approved=$(scripts/ci/gitlab-mr-approved.sh || echo pending)
+    - scripts/ci/promote.sh predev-to-dev --gate reports/gate.json --dev-lead-approved "$approved"
+
+predev-failure-alert:
+  extends: .notify
+  when: on_failure
+  variables:
+    CARD: pipeline-failure
+    SUMMARY: "Predev pipeline failed (validation, tests or scans)"

@@ -1,0 +1,42 @@
+# Platform services on every cluster, from upstream charts with values kept in this repo.
+# Chart versions are semver ranges; Renovate pins exact versions after review.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: platform-services
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - clusters:
+              selector: { matchExpressions: [{ key: cloud, operator: In, values: [aws, azure, gcp] }] }
+          - list:
+              elements:
+                - { name: kyverno, ns: kyverno, repo: https://kyverno.github.io/kyverno, chart: kyverno, version: "3.*", values: helm/platform-services/kyverno.yaml }
+                - { name: argo-rollouts, ns: argo-rollouts, repo: https://argoproj.github.io/argo-helm, chart: argo-rollouts, version: "2.*", values: helm/platform-services/argo-rollouts.yaml }
+                - { name: vault-secrets-operator, ns: vault, repo: https://helm.releases.hashicorp.com, chart: vault-secrets-operator, version: "1.*", values: helm/platform-services/vault-secrets-operator.yaml }
+                - { name: datadog, ns: datadog, repo: https://helm.datadoghq.com, chart: datadog, version: "3.*", values: monitoring/datadog/agents/kubernetes-values.yaml }
+                - { name: velero, ns: velero, repo: https://vmware-tanzu.github.io/helm-charts, chart: velero, version: "10.*", values: helm/platform-services/velero.yaml }
+                - { name: falco, ns: falco, repo: https://falcosecurity.github.io/charts, chart: falco, version: "7.*", values: helm/platform-services/falco.yaml }
+  template:
+    metadata:
+      name: '{{ .name }}-{{ .metadata.labels.cloud }}-{{ .metadata.labels.env }}'
+    spec:
+      project: platform
+      sources:
+        - repoURL: '{{ .repo }}'
+          chart: '{{ .chart }}'
+          targetRevision: '{{ .version }}'
+          helm:
+            valueFiles: ['$values/{{ .values }}', '$values/helm/datadog/values-{{ .metadata.labels.cloud }}.yaml']
+            ignoreMissingValueFiles: true
+        - repoURL: https://github.com/Aimam17/DevSecOps.git
+          targetRevision: main
+          ref: values
+      destination: { server: '{{ .server }}', namespace: '{{ .ns }}' }
+      syncPolicy:
+        automated: { prune: false, selfHeal: true }
+        syncOptions: [CreateNamespace=true, ServerSideApply=true]

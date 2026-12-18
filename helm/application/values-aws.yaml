@@ -1,0 +1,9 @@
+cloud: aws
+image: { repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com/sample-api }
+ingress:
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+serviceAccount:
+  annotations: { eks.amazonaws.com/role-arn: "arn:aws:iam::123456789012:role/sample-api-irsa" }

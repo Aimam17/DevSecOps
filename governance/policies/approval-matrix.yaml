@@ -1,0 +1,30 @@
+# Approval matrix (framework section 14, plus the Leadership + Security approval from the pipeline diagram).
+# Enforced by protected environments / approval rules (governance/*) and checked again in the pipeline
+# (`python -m pipeline_kit approvals`). Approvals are reset when new commits are pushed.
+version: 1
+gates:
+  predev:            { roles: [], note: "automated validation only" }
+  dev:               { roles: [dev-lead] }
+  qa:                { roles: [qa-lead, codeowners] }
+  production:        { roles: [release-manager, codeowners] }
+  release_exception: { roles: [leadership, security], note: "release with open critical tickets (diagram)" }
+  security_exception: { roles: [security, risk-owner] }
+  emergency_hotfix:  { roles: [emergency-approver] }
+  terraform_prod_apply: { roles: [infrastructure-owner] }
+
+# Who holds each role (GitLab/GitHub group names). Keep in sync with CODEOWNERS.
+roles:
+  dev-lead: ["@platform/dev-leads"]
+  qa-lead: ["@platform/qa-leads"]
+  codeowners: ["CODEOWNERS"]
+  release-manager: ["@platform/release-managers"]
+  leadership: ["@platform/engineering-leadership"]
+  security: ["@platform/security"]
+  risk-owner: ["@platform/risk-owners"]
+  emergency-approver: ["@platform/emergency-approvers"]
+  infrastructure-owner: ["@platform/infrastructure"]
+
+rules:
+  independent_approval: true      # the author cannot approve their own change
+  reset_on_new_commits: true
+  min_distinct_approvers: 2       # for production, release_exception and security_exception

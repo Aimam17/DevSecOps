@@ -1,0 +1,16 @@
+extends: default
+ignore: |
+  .git/
+  helm/application/templates/
+  .terraform/
+  node_modules/
+rules:
+  line-length: {max: 200, level: warning}
+  document-start: disable
+  truthy: {check-keys: false}
+  comments: {min-spaces-from-content: 1}
+  colons: {max-spaces-after: -1}   # aligned policy tables are easier to review
+  comments-indentation: disable
+  braces: {max-spaces-inside: 1}
+  brackets: {max-spaces-inside: 1}
+  indentation: {spaces: consistent, indent-sequences: whatever}

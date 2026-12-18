@@ -1,0 +1,13 @@
+# Cost estimate on every Terraform MR/PR: `infracost breakdown --config-file terraform/infracost.yml`.
+# Figures are list-price estimates for review, not a bill.
+version: 0.1
+projects:
+  - path: terraform/environments/aws/dev
+  - path: terraform/environments/aws/qa
+  - path: terraform/environments/aws/prod
+  - path: terraform/environments/azure/dev
+  - path: terraform/environments/azure/qa
+  - path: terraform/environments/azure/prod
+  - path: terraform/environments/gcp/dev
+  - path: terraform/environments/gcp/qa
+  - path: terraform/environments/gcp/prod

@@ -1,0 +1,21 @@
+# Gitleaks: default rules plus org-specific patterns. Findings are always critical and never exceptionable.
+title = "devsecops gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "teams-incoming-webhook"
+description = "Microsoft Teams / Power Automate webhook URL"
+regex = '''https://[a-z0-9.-]+\.(webhook\.office\.com|logic\.azure\.com)/[^\s"']+'''
+tags = ["webhook", "teams"]
+
+[[rules]]
+id = "vault-service-token"
+description = "HashiCorp Vault service token"
+regex = '''\bhvs\.[A-Za-z0-9_-]{24,}\b'''
+tags = ["vault"]
+
+[allowlist]
+description = "Deliberately fake findings used to test the security gate"
+paths = ['''security/test-fixtures/.*''']

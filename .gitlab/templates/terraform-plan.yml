@@ -1,0 +1,30 @@
+.terraform:
+  image: { name: hashicorp/terraform:1.10.5, entrypoint: [""] }
+  variables:
+    TF_IN_AUTOMATION: "true"
+    TF_INPUT: "false"
+
+.terraform-validate:
+  extends: .terraform
+  stage: validate
+  script:
+    - terraform fmt -check -recursive terraform governance vault/terraform monitoring/datadog
+    - |
+      for d in $(find terraform/environments terraform/bootstrap governance vault/terraform monitoring/datadog/terraform -name '*.tf' -exec dirname {} \; | sort -u); do
+        echo "== $d"; terraform -chdir="$d" init -backend=false -input=false >/dev/null && terraform -chdir="$d" validate
+      done
+
+.terraform-plan:
+  extends: [.terraform, .vault-auth]
+  stage: plan
+  script:
+    - terraform -chdir="$TF_ROOT" init -input=false
+    - set +e; terraform -chdir="$TF_ROOT" plan -lock-timeout=5m -detailed-exitcode -out=tfplan; rc=$?; set -e
+    - test "$rc" -ne 1
+    - terraform -chdir="$TF_ROOT" show -json tfplan > "$TF_ROOT/plan.json"
+    - echo "TF_CHANGES=$([ "$rc" -eq 2 ] && echo true || echo false)" > plan.env
+  artifacts:
+    paths: ["$TF_ROOT/tfplan", "$TF_ROOT/plan.json"]
+    reports:
+      dotenv: plan.env
+    expire_in: 7 days

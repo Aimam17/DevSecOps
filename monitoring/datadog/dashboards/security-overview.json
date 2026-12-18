@@ -1,0 +1,166 @@
+{
+  "title": "Security overview",
+  "description": "Vulnerabilities, admission denials, runtime events and secrets hygiene. Managed by Terraform (monitoring/datadog/terraform); edits in the UI are overwritten.",
+  "layout_type": "ordered",
+  "reflow_type": "auto",
+  "template_variables": [
+    {
+      "name": "env",
+      "prefix": "env",
+      "available_values": [
+        "dev",
+        "qa",
+        "prod"
+      ],
+      "default": "*"
+    },
+    {
+      "name": "cloud",
+      "prefix": "cloud",
+      "available_values": [
+        "aws",
+        "azure",
+        "gcp"
+      ],
+      "default": "*"
+    }
+  ],
+  "widgets": [
+    {
+      "definition": {
+        "type": "query_value",
+        "title": "Falco critical events (24h)",
+        "requests": [
+          {
+            "queries": [
+              {
+                "name": "q",
+                "data_source": "metrics",
+                "query": "sum:falco.events{$env,priority:critical}.as_count()",
+                "aggregator": "sum"
+              }
+            ],
+            "response_format": "scalar",
+            "formulas": [
+              {
+                "formula": "q"
+              }
+            ]
+          }
+        ],
+        "precision": 0
+      }
+    },
+    {
+      "definition": {
+        "type": "query_value",
+        "title": "Kyverno enforce denials (24h)",
+        "requests": [
+          {
+            "queries": [
+              {
+                "name": "q",
+                "data_source": "metrics",
+                "query": "sum:kyverno.policy.results.count{$env,policy_result:fail,policy_validation_mode:enforce}.as_count()",
+                "aggregator": "sum"
+              }
+            ],
+            "response_format": "scalar",
+            "formulas": [
+              {
+                "formula": "q"
+              }
+            ]
+          }
+        ],
+        "precision": 0
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Admission results by policy",
+        "requests": [
+          {
+            "queries": [
+              {
+                "name": "q",
+                "data_source": "metrics",
+                "query": "sum:kyverno.policy.results.count{$env} by {policy_name,policy_result}.as_count()"
+              }
+            ],
+            "response_format": "timeseries",
+            "formulas": [
+              {
+                "formula": "q"
+              }
+            ],
+            "display_type": "bars"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Vault token creations",
+        "requests": [
+          {
+            "queries": [
+              {
+                "name": "q",
+                "data_source": "metrics",
+                "query": "sum:vault.token.creation{$env} by {auth_method}.as_count()"
+              }
+            ],
+            "response_format": "timeseries",
+            "formulas": [
+              {
+                "formula": "q"
+              }
+            ],
+            "display_type": "bars"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Vault request latency p95",
+        "requests": [
+          {
+            "queries": [
+              {
+                "name": "q",
+                "data_source": "metrics",
+                "query": "p95:vault.vault.core.handle.request{$env}"
+              }
+            ],
+            "response_format": "timeseries",
+            "formulas": [
+              {
+                "formula": "q"
+              }
+            ],
+            "display_type": "line"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "note",
+        "content": "Open findings and exceptions are tracked in Jira (label devsecops-finding) and governance/policies/vulnerability-exceptions.yaml.",
+        "background_color": "white",
+        "font_size": "14",
+        "text_align": "left",
+        "show_tick": false,
+        "has_padding": true
+      }
+    }
+  ],
+  "tags": [
+    "team:platform"
+  ]
+}

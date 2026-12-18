@@ -1,0 +1,29 @@
+.qa-integration:
+  extends: .python
+  stage: test
+  script:
+    - pip install -q -e ".[dev]" -r applications/sample-api/requirements.txt
+    - pytest -q tests/integration tests/end-to-end --junitxml=qa-report.xml
+  artifacts:
+    when: always
+    reports:
+      junit: qa-report.xml
+
+.qa-performance:
+  stage: test
+  image: { name: grafana/k6:0.56.0, entrypoint: [""] }
+  script:
+    - k6 run -e BASE_URL="$APP_URL" --summary-export=reports/k6.json tests/performance/load-test.js
+  artifacts:
+    when: always
+    paths: [reports/k6.json]
+
+.qa-api-contract:
+  stage: test
+  image: { name: postman/newman:6-alpine, entrypoint: [""] }
+  script:
+    - newman run tests/integration/api/sample-api.postman_collection.json --env-var baseUrl="$APP_URL" --reporters cli,junit --reporter-junit-export newman.xml
+  artifacts:
+    when: always
+    reports:
+      junit: newman.xml

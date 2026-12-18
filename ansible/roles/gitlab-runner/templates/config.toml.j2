@@ -1,0 +1,22 @@
+# Managed by Ansible (gitlab-runner)
+concurrent = {{ gitlab_runner_concurrent }}
+check_interval = 3
+log_format = "json"
+
+[[runners]]
+  name = "{{ inventory_hostname }}"
+  url = "{{ gitlab_runner_url }}"
+  token = "{{ gitlab_runner_token }}"
+  executor = "docker"
+  [runners.docker]
+    image = "alpine:3.22"
+    privileged = false
+    disable_entrypoint_overwrite = true
+    oom_kill_disable = false
+    disable_cache = false
+    volumes = ["/cache"]
+    shm_size = 0
+    security_opt = ["no-new-privileges:true"]
+    cap_drop = ["ALL"]
+    allowed_pull_policies = ["always", "if-not-present"]
+    network_mode = "bridge"

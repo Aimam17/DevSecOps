@@ -1,0 +1,64 @@
+# Hotfix (from any Critical Alert on the diagram): cut from main, fully scanned, emergency approval
+# (approval-matrix emergency_hotfix), deployed to prod, then back-merged to qa/dev/predev.
+variables:
+  DEPLOY_ENV: prod
+
+validate:
+  extends: .validate-branch-and-commits
+unit-tests:
+  extends: .unit-tests
+gitleaks:
+  extends: .gitleaks
+semgrep:
+  extends: .semgrep
+trivy-fs:
+  extends: .trivy-fs
+checkov:
+  extends: .checkov
+build-image:
+  extends: .docker-build
+  needs: [unit-tests]
+trivy-image:
+  extends: .trivy-image
+  needs: [build-image]
+sbom-and-sign:
+  extends: .sbom-and-sign
+  needs: [build-image, trivy-image]
+
+hotfix-security-scan:
+  extends: .security-gate
+  needs: [gitleaks, semgrep, trivy-fs, checkov, trivy-image]
+  variables:
+    GATE_BRANCH: hotfix
+  script:
+    - !reference [.security-gate, script]
+    - approved=$(scripts/ci/gitlab-mr-approved.sh || echo pending)
+    - scripts/ci/promote.sh hotfix --gate reports/gate.json --approved "$approved"
+  allow_failure:
+    exit_codes: [2]
+
+hotfix-deploy:
+  extends: .kubernetes-deploy
+  needs: [sbom-and-sign, hotfix-security-scan]
+  when: manual
+  environment:
+    name: prod
+    deployment_tier: production
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+back-merge-reminder:
+  extends: .notify
+  needs: [hotfix-deploy]
+  variables:
+    CARD: release-status
+    SUMMARY: "Hotfix deployed to prod. Back-merge main into qa, dev and predev."
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+hotfix-alert:
+  extends: .notify
+  when: on_failure
+  variables:
+    CARD: security-alert
+    SUMMARY: "Hotfix pipeline failed"

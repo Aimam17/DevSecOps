@@ -1,0 +1,20 @@
+---
+- name: Fetch the Vault SSH CA public key
+  ansible.builtin.get_url:
+    url: "{{ ssh_trusted_user_ca_keys_url }}"
+    dest: /etc/ssh/trusted-user-ca-keys.pem
+    owner: root
+    group: root
+    mode: "0644"
+  when: ssh_trusted_user_ca_keys_url | length > 0
+  notify: Restart sshd
+
+- name: Install hardened sshd configuration
+  ansible.builtin.template:
+    src: sshd-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-hardening.conf
+    owner: root
+    group: root
+    mode: "0600"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Restart sshd

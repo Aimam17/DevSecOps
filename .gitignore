@@ -1,0 +1,49 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+.terraform.tfstate.lock.info
+# Lock files are generated per platform in CI; commit them once providers are pinned for real use.
+.terraform.lock.hcl
+
+# Secrets and local credentials (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+*.kubeconfig
+kubeconfig
+.vault-token
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+coverage.xml
+pytest.xml
+
+# Pipelines / tools
+reports/
+.trivycache/
+results_json.json
+tests/infrastructure/terratest/go.sum
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store

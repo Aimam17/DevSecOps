@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sample-api
+  labels:
+    tags.datadoghq.com/service: sample-api
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels: { app: sample-api }
+  template:
+    metadata:
+      labels:
+        app: sample-api
+        tags.datadoghq.com/service: sample-api
+        tags.datadoghq.com/env: dev          # set per environment by the Argo CD Application
+      annotations:
+        # Vault Agent injects runtime secrets; nothing secret lives in the manifest or image.
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/role: "sample-api"
+        vault.hashicorp.com/agent-inject-secret-app.env: "kv/data/apps/sample-api/app"
+        vault.hashicorp.com/agent-inject-template-app.env: |
+          {{- with secret "kv/data/apps/sample-api/app" -}}
+          {{- range $k, $v := .Data.data }}{{ $k }}={{ $v }}
+          {{ end }}{{- end -}}
+    spec:
+      serviceAccountName: sample-api
+      automountServiceAccountToken: true   # needed by the Vault Agent's Kubernetes auth; app token is not used
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: { matchLabels: { app: sample-api } }
+      containers:
+        - name: app
+          image: sample-api
+          ports: [{ name: http, containerPort: 8080 }]
+          env:
+            - { name: REQUIRE_VAULT_SECRET, value: "true" }
+            - { name: APP_SECRET_FILE, value: /vault/secrets/app.env }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            failureThreshold: 30
+            periodSeconds: 2
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }

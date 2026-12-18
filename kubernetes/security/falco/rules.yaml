@@ -1,0 +1,7 @@
+# Runtime detection (Falco), installed via helm/platform-services. Alerts go to Datadog -> Teams/Jira.
+- rule: Shell spawned in application container
+  desc: An interactive shell inside a hardened application container is unexpected.
+  condition: spawned_process and container and proc.name in (bash, sh, zsh, ash) and k8s.ns.name in (sample-api, apps)
+  output: "Shell in app container (ns=%k8s.ns.name pod=%k8s.pod.name cmd=%proc.cmdline user=%user.name)"
+  priority: WARNING
+  tags: [container, mitre_execution]

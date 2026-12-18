@@ -1,0 +1,14 @@
+# GitOps deploy: CI never holds cluster-admin. It writes the signed image digest into the environment's Helm
+# values and Argo CD syncs it; Kyverno re-verifies the signature at admission.
+.kubernetes-deploy:
+  stage: deploy
+  image: alpine:3.21
+  script:
+    - apk add --no-cache git yq curl jq bash
+    - yq -i ".image.digest = \"$IMAGE_DIGEST\" | .image.repository = \"$IMAGE\"" "helm/application/environments/$DEPLOY_ENV.yaml"
+    - git config user.email "ci@devsecops.local" && git config user.name "devsecops-ci"
+    - git commit -am "ci(deploy): sample-api $DEPLOY_ENV -> ${IMAGE_DIGEST:7:12} [skip ci]" || echo "digest unchanged"
+    - git push "https://oauth2:${GITOPS_PUSH_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git" "HEAD:$CI_COMMIT_BRANCH"
+    - scripts/ci/argocd-wait.sh "sample-api-aws-$DEPLOY_ENV" "sample-api-azure-$DEPLOY_ENV" "sample-api-gcp-$DEPLOY_ENV"
+  environment:
+    name: $DEPLOY_ENV

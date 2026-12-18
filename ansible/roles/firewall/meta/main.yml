@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: platform-team
+  description: "Host firewall: default deny inbound"
+  license: Apache-2.0
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Ubuntu
+      versions: [jammy, noble]
+    - name: EL
+      versions: ["9"]
+dependencies: []

@@ -1,0 +1,11 @@
+plugin: google.cloud.gcp_compute
+auth_kind: application
+projects: [devsecops-dev, devsecops-qa, devsecops-prod]
+filters:
+  - labels.managed-by = terraform
+keyed_groups:
+  - key: labels.role
+    prefix: role
+  - key: labels.environment
+    prefix: env
+hostnames: [private_ip]

@@ -1,0 +1,10 @@
+# Commit message policy: Conventional Commits with a Jira key, e.g.
+#   feat(vault): PROJ-123 add GitLab JWT auth role
+#   fix(pipeline): PROJ-124 retry Trivy DB download
+version: 1
+pattern: '^(feat|fix|sec|docs|chore|refactor|test|ci|build|perf|revert)(\([a-z0-9-]+\))?!?: ([A-Z][A-Z0-9]+-\d+ )?.{3,}$'
+require_jira_key_on: [feat, fix, sec]
+jira_key: '[A-Z][A-Z0-9]+-\d+'
+max_subject_length: 100
+allow: ['^Merge (branch|pull request|remote-tracking)', '^Revert "']
+signed_commits_required: true   # enforced by platform settings (governance/*), reported here

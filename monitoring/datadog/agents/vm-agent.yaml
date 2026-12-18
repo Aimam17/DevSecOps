@@ -1,0 +1,8 @@
+# Datadog agent on self-managed VMs and CI runners (applied by ansible/roles/datadog).
+datadog_site: datadoghq.com
+datadog_config:
+  tags: ["managed_by:ansible"]
+  logs_enabled: true
+  process_config: { process_collection: { enabled: false } }
+datadog_checks:
+  journald: { logs: [{ type: journald, container_mode: false }] }

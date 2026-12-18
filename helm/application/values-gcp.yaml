@@ -1,0 +1,5 @@
+cloud: gcp
+image: { repository: us-docker.pkg.dev/devsecops-prod/apps/sample-api }
+ingress: { className: gce }
+serviceAccount:
+  annotations: { iam.gke.io/gcp-service-account: "sample-api@devsecops-prod.iam.gserviceaccount.com" }

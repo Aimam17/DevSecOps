@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../../base]
+components: [../../monitoring/datadog]
+images:
+  - name: sample-api
+    newName: devsecopsacr.azurecr.io/sample-api
+patches:
+  - target: { kind: ServiceAccount, name: sample-api }
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value: { azure.workload.identity/client-id: "00000000-0000-0000-0000-000000000000" }
+  - target: { kind: Deployment, name: sample-api }
+    patch: |-
+      - op: add
+        path: /spec/template/metadata/labels/azure.workload.identity~1use
+        value: "true"
+  - target: { kind: Ingress, name: sample-api }
+    patch: |-
+      - op: add
+        path: /spec/ingressClassName
+        value: azure-application-gateway

@@ -1,0 +1,44 @@
+{{- if eq .Values.strategy "rolling" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "app.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicas }}
+  {{- end }}
+  selector: { matchLabels: { app: {{ .Values.name }} } }
+  strategy: { type: RollingUpdate, rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } }
+  template:
+    {{- include "app.podTemplate" . | nindent 4 }}
+{{- else }}
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "app.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  selector: { matchLabels: { app: {{ .Values.name }} } }
+  template:
+    {{- include "app.podTemplate" . | nindent 4 }}
+  strategy:
+    {{- if eq .Values.strategy "canary" }}
+    canary:
+      stableService: {{ .Values.name }}
+      canaryService: {{ .Values.name }}-canary
+      abortScaleDownDelaySeconds: 30
+      steps: {{- toYaml .Values.canary.steps | nindent 8 }}
+    {{- else }}
+    blueGreen:
+      activeService: {{ .Values.name }}
+      previewService: {{ .Values.name }}-canary
+      autoPromotionEnabled: false
+      prePromotionAnalysis:
+        templates: [{ templateName: datadog-error-rate }]
+    {{- end }}
+{{- end }}

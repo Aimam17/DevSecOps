@@ -1,0 +1,27 @@
+---
+- name: Refuse to configure without a runner token from Vault
+  ansible.builtin.assert:
+    that: gitlab_runner_token | length > 0
+    fail_msg: "gitlab_runner_token is empty: check the Vault lookup"
+    quiet: true
+
+- name: Install gitlab-runner
+  ansible.builtin.package:
+    name: gitlab-runner
+    state: present
+
+- name: Write runner configuration
+  ansible.builtin.template:
+    src: config.toml.j2
+    dest: /etc/gitlab-runner/config.toml
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Restart gitlab-runner
+
+- name: Enable gitlab-runner
+  ansible.builtin.service:
+    name: gitlab-runner
+    enabled: true
+    state: started

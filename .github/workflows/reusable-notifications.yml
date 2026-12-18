@@ -1,0 +1,49 @@
+name: reusable-notifications
+on:
+  workflow_call:
+    inputs:
+      card:
+        description: Teams card template
+        type: string
+        required: true
+      summary:
+        description: Summary line
+        type: string
+        required: true
+      tickets:
+        description: Also sync Jira tickets from the gate artifact
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q pyyaml
+      - uses: ./.github/actions/vault-auth
+        with:
+          vault-addr: ${{ vars.VAULT_ADDR }}
+          environment: dev
+      - uses: ./.github/actions/teams-notification
+        with:
+          card: ${{ inputs.card }}
+          summary: ${{ inputs.summary }}
+      - if: inputs.tickets
+        uses: actions/download-artifact@v4
+        with:
+          name: gate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: gate
+      - if: inputs.tickets
+        run: |
+          source scripts/ci/load-integration-secrets.sh
+          python integrations/jira/create-ticket.py --findings gate/tickets.json --branch "$GITHUB_REF_NAME" --owner "$GITHUB_ACTOR"

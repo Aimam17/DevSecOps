@@ -1,0 +1,179 @@
+{
+  "title": "Kubernetes health",
+  "description": "EKS, AKS and GKE cluster health. Managed by Terraform (monitoring/datadog/terraform); edits in the UI are overwritten.",
+  "layout_type": "ordered",
+  "reflow_type": "auto",
+  "template_variables": [
+    {
+      "name": "env",
+      "prefix": "env",
+      "available_values": [
+        "dev",
+        "qa",
+        "prod"
+      ],
+      "default": "*"
+    },
+    {
+      "name": "cloud",
+      "prefix": "cloud",
+      "available_values": [
+        "aws",
+        "azure",
+        "gcp"
+      ],
+      "default": "*"
+    }
+  ],
+  "widgets": [
+    {
+      "definition": {
+        "type": "query_value",
+        "title": "Nodes not ready",
+        "requests": [
+          {
+            "queries": [
+              {
+                "name": "q",
+                "data_source": "metrics",
+                "query": "sum:kubernetes_state.node.status{$cloud,status:notready}",
+                "aggregator": "sum"
+              }
+            ],
+            "response_format": "scalar",
+            "formulas": [
+              {
+                "formula": "q"
+              }
+            ]
+          }
+        ],
+        "precision": 0
+      }
+    },
+    {
+      "definition": {
+        "type": "query_value",
+        "title": "Crash-looping containers",
+        "requests": [
+          {
+            "queries": [
+              {
+                "name": "q",
+                "data_source": "metrics",
+                "query": "sum:kubernetes_state.container.status_report.count.waiting{$cloud,reason:crashloopbackoff}",
+                "aggregator": "sum"
+              }
+            ],
+            "response_format": "scalar",
+            "formulas": [
+              {
+                "formula": "q"
+              }
+            ]
+          }
+        ],
+        "precision": 0
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "CPU usage by cluster",
+        "requests": [
+          {
+            "queries": [
+              {
+                "name": "q",
+                "data_source": "metrics",
+                "query": "avg:kubernetes.cpu.usage.total{$cloud} by {kube_cluster_name}"
+              }
+            ],
+            "response_format": "timeseries",
+            "formulas": [
+              {
+                "formula": "q"
+              }
+            ],
+            "display_type": "line"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Memory usage by cluster",
+        "requests": [
+          {
+            "queries": [
+              {
+                "name": "q",
+                "data_source": "metrics",
+                "query": "avg:kubernetes.memory.usage{$cloud} by {kube_cluster_name}"
+              }
+            ],
+            "response_format": "timeseries",
+            "formulas": [
+              {
+                "formula": "q"
+              }
+            ],
+            "display_type": "line"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Pod restarts",
+        "requests": [
+          {
+            "queries": [
+              {
+                "name": "q",
+                "data_source": "metrics",
+                "query": "sum:kubernetes.containers.restarts{$cloud} by {kube_namespace}.as_count()"
+              }
+            ],
+            "response_format": "timeseries",
+            "formulas": [
+              {
+                "formula": "q"
+              }
+            ],
+            "display_type": "bars"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "HPA desired vs current replicas",
+        "requests": [
+          {
+            "queries": [
+              {
+                "name": "q",
+                "data_source": "metrics",
+                "query": "avg:kubernetes_state.hpa.desired_replicas{$cloud} by {horizontalpodautoscaler}"
+              }
+            ],
+            "response_format": "timeseries",
+            "formulas": [
+              {
+                "formula": "q"
+              }
+            ],
+            "display_type": "line"
+          }
+        ]
+      }
+    }
+  ],
+  "tags": [
+    "team:platform"
+  ]
+}

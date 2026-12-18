@@ -1,0 +1,140 @@
+{
+  "title": "Multicloud overview",
+  "description": "Request rate, errors, latency and cost signals per cloud. Managed by Terraform (monitoring/datadog/terraform); edits in the UI are overwritten.",
+  "layout_type": "ordered",
+  "reflow_type": "auto",
+  "template_variables": [
+    {
+      "name": "env",
+      "prefix": "env",
+      "available_values": [
+        "dev",
+        "qa",
+        "prod"
+      ],
+      "default": "*"
+    },
+    {
+      "name": "cloud",
+      "prefix": "cloud",
+      "available_values": [
+        "aws",
+        "azure",
+        "gcp"
+      ],
+      "default": "*"
+    }
+  ],
+  "widgets": [
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Requests by cloud",
+        "requests": [
+          {
+            "queries": [
+              {
+                "name": "q",
+                "data_source": "metrics",
+                "query": "sum:trace.http.request.hits{$env} by {cloud}.as_count()"
+              }
+            ],
+            "response_format": "timeseries",
+            "formulas": [
+              {
+                "formula": "q"
+              }
+            ],
+            "display_type": "bars"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Error rate by cloud",
+        "requests": [
+          {
+            "queries": [
+              {
+                "name": "q",
+                "data_source": "metrics",
+                "query": "sum:trace.http.request.errors{$env} by {cloud}.as_count()"
+              }
+            ],
+            "response_format": "timeseries",
+            "formulas": [
+              {
+                "formula": "q"
+              }
+            ],
+            "display_type": "line"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "p95 latency by cloud",
+        "requests": [
+          {
+            "queries": [
+              {
+                "name": "q",
+                "data_source": "metrics",
+                "query": "p95:trace.http.request{$env} by {cloud}"
+              }
+            ],
+            "response_format": "timeseries",
+            "formulas": [
+              {
+                "formula": "q"
+              }
+            ],
+            "display_type": "line"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Running nodes by cloud",
+        "requests": [
+          {
+            "queries": [
+              {
+                "name": "q",
+                "data_source": "metrics",
+                "query": "sum:kubernetes_state.node.count{$env} by {cloud}"
+              }
+            ],
+            "response_format": "timeseries",
+            "formulas": [
+              {
+                "formula": "q"
+              }
+            ],
+            "display_type": "line"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "note",
+        "content": "Cost: see Datadog Cloud Cost Management, filtered by the governance tags project/environment/cost-center.",
+        "background_color": "white",
+        "font_size": "14",
+        "text_align": "left",
+        "show_tick": false,
+        "has_padding": true
+      }
+    }
+  ],
+  "tags": [
+    "team:platform"
+  ]
+}

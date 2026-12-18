@@ -1,0 +1,12 @@
+.ansible:
+  image: python:3.13-slim
+  extends: .vault-auth
+  stage: deploy
+  variables:
+    ANSIBLE_CONFIG: ansible/ansible.cfg
+  script:
+    - pip install -q ansible-core hvac boto3 google-auth
+    - ansible-galaxy collection install -r ansible/requirements.yml
+    # Short-lived SSH certificate signed by Vault for this job only.
+    - ssh-keygen -q -t ed25519 -N "" -f /tmp/id && vault write -field=signed_key ssh-client-signer/sign/ansible public_key=@/tmp/id.pub > /tmp/id-cert.pub
+    - ansible-playbook -i "ansible/inventories/$CLOUD" "ansible/playbooks/$PLAYBOOK" --private-key /tmp/id $ANSIBLE_EXTRA_ARGS

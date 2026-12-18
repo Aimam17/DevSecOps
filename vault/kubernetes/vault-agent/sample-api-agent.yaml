@@ -1,0 +1,19 @@
+# Vault Agent Injector pattern: annotations on the pod template make the injector render secrets into
+# /vault/secrets/ (tmpfs). kubernetes/base/deployment.yaml carries the same annotations.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sample-api-vault-agent
+  namespace: sample-api
+data:
+  annotations.yaml: |
+    vault.hashicorp.com/agent-inject: "true"
+    vault.hashicorp.com/role: "sample-api"
+    vault.hashicorp.com/agent-pre-populate-only: "false"
+    vault.hashicorp.com/agent-inject-secret-app.env: "kv/data/apps/sample-api/app"
+    vault.hashicorp.com/agent-inject-template-app.env: |
+      {{- with secret "kv/data/apps/sample-api/app" -}}
+      PAYMENTS_API_KEY={{ .Data.data.api_key }}
+      {{- end -}}
+    vault.hashicorp.com/agent-limits-cpu: "100m"
+    vault.hashicorp.com/agent-limits-mem: "64Mi"

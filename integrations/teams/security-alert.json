@@ -1,0 +1,60 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "size": "Large",
+      "weight": "Bolder",
+      "text": "Critical security finding \u2014 promotion blocked",
+      "color": "Attention",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "${summary}",
+      "wrap": true
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        {
+          "title": "Repository",
+          "value": "${repository}"
+        },
+        {
+          "title": "Branch",
+          "value": "${branch}"
+        },
+        {
+          "title": "Environment",
+          "value": "${environment}"
+        },
+        {
+          "title": "Tool",
+          "value": "${tool}"
+        },
+        {
+          "title": "Findings",
+          "value": "${findings}"
+        },
+        {
+          "title": "Jira",
+          "value": "${jira}"
+        },
+        {
+          "title": "Required Action",
+          "value": "${required_action}"
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.OpenUrl",
+      "title": "Open pipeline",
+      "url": "${pipeline_url}"
+    }
+  ]
+}

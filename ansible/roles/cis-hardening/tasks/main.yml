@@ -1,0 +1,54 @@
+---
+- name: Apply kernel network and memory hardening (CIS 3.x, 1.5.x)
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ (cis_is_container_host and item.key == 'net.ipv4.ip_forward') | ternary(1, item.value) }}"
+    sysctl_file: /etc/sysctl.d/60-cis.conf
+    reload: true
+  loop: "{{ cis_sysctl | dict2items }}"
+
+- name: Disable unused filesystems (CIS 1.1.1)
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/cis-filesystems.conf
+    content: |
+      {% for fs in cis_disabled_filesystems %}
+      install {{ fs }} /bin/false
+      blacklist {{ fs }}
+      {% endfor %}
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Restrict core dumps (CIS 1.5.1)
+  ansible.builtin.copy:
+    dest: /etc/security/limits.d/60-cis-core.conf
+    content: "* hard core 0\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Set password ageing (CIS 5.5.1)
+  ansible.builtin.lineinfile:
+    path: /etc/login.defs
+    regexp: "^PASS_MAX_DAYS"
+    line: "PASS_MAX_DAYS {{ cis_password_max_days }}"
+
+- name: Lock down cron and at to root (CIS 5.1)
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: touch
+    owner: root
+    group: root
+    mode: "0600"
+    modification_time: preserve
+    access_time: preserve
+  loop: [/etc/cron.allow, /etc/at.allow]
+
+- name: Set a warning banner (CIS 1.7)
+  ansible.builtin.copy:
+    dest: "{{ item }}"
+    content: "Authorized use only. Activity is logged and monitored.\n"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [/etc/issue, /etc/issue.net]

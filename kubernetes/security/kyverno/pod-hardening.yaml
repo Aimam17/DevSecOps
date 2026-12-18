@@ -1,0 +1,49 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: pod-hardening
+  annotations:
+    policies.kyverno.io/title: Pod hardening baseline
+    policies.kyverno.io/severity: high
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: disallow-latest-tag
+      match: { any: [{ resources: { kinds: [Pod] } }] }
+      exclude: { any: [{ resources: { namespaces: [kube-system] } }] }
+      validate:
+        message: "Images must be pinned (tag or digest), never :latest."
+        pattern:
+          spec:
+            containers:
+              - image: "!*:latest"
+    - name: require-resource-limits
+      match: { any: [{ resources: { kinds: [Pod] } }] }
+      exclude: { any: [{ resources: { namespaces: [kube-system] } }] }
+      validate:
+        message: "CPU and memory requests and a memory limit are required."
+        pattern:
+          spec:
+            containers:
+              - resources:
+                  requests: { memory: "?*", cpu: "?*" }
+                  limits: { memory: "?*" }
+    - name: require-read-only-root-filesystem
+      match: { any: [{ resources: { kinds: [Pod] } }] }
+      exclude: { any: [{ resources: { namespaces: [kube-system] } }] }
+      validate:
+        message: "Containers must use a read-only root filesystem."
+        pattern:
+          spec:
+            containers:
+              - securityContext: { readOnlyRootFilesystem: true }
+    - name: disallow-host-namespaces
+      match: { any: [{ resources: { kinds: [Pod] } }] }
+      validate:
+        message: "Host network, PID and IPC are not allowed."
+        pattern:
+          spec:
+            =(hostNetwork): false
+            =(hostPID): false
+            =(hostIPC): false

@@ -1,0 +1,12 @@
+# checkov --config-file security/scanners/checkov.yaml
+directory: [terraform, governance, vault/terraform, monitoring/datadog, kubernetes, helm, docker]
+framework: [terraform, kubernetes, helm, dockerfile, github_actions, gitlab_ci, secrets]
+output: [cli, json]
+quiet: true
+compact: true
+download-external-modules: false
+skip-path: [security/test-fixtures, tests]
+# Each skip needs a reason; anything broader goes through governance/policies/vulnerability-exceptions.yaml.
+skip-check:
+  - CKV_TF_1      # module sources are local paths in this repo, not registry refs needing commit hashes
+  - CKV2_K8S_6    # NetworkPolicy is applied per namespace via Kyverno generate-default-deny, not per manifest

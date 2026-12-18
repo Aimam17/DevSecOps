@@ -1,0 +1,42 @@
+# Vault Secrets Operator alternative: syncs a Vault secret into a Kubernetes Secret and restarts the
+# deployment when it changes. Installed by helm/platform-services/vault-secrets-operator.yaml.
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultConnection
+metadata:
+  name: default
+  namespace: sample-api
+spec:
+  address: https://vault.vault.svc:8200
+  caCertSecretRef: vault-ca
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: sample-api
+  namespace: sample-api
+spec:
+  method: kubernetes
+  mount: kubernetes
+  vaultConnectionRef: default
+  kubernetes:
+    role: sample-api
+    serviceAccount: sample-api
+    audiences: ["vault"]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: sample-api-app
+  namespace: sample-api
+spec:
+  vaultAuthRef: sample-api
+  mount: kv
+  type: kv-v2
+  path: apps/sample-api/app
+  refreshAfter: 60s
+  destination:
+    name: sample-api-app
+    create: true
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: sample-api

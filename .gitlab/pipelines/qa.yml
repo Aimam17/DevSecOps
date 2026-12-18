@@ -1,0 +1,104 @@
+# QA Branch -> Merge Request Creation (MR Error Alert) -> security scans (Jira ticket for criticals) ->
+# QA Pipeline (code test: Test Failed -> QA Pipeline Alert) -> QA status -> "Has the ticket been closed?" ->
+# Release Repos (Release Preparation) or Leadership + Security Approvals.
+variables:
+  DEPLOY_ENV: qa
+  APP_URL: https://sample-api.qa.example.com
+
+unit-tests:
+  extends: .unit-tests
+gitleaks:
+  extends: .gitleaks
+semgrep:
+  extends: .semgrep
+trivy-fs:
+  extends: .trivy-fs
+checkov:
+  extends: .checkov
+build-image:
+  extends: .docker-build
+  needs: [unit-tests]
+trivy-image:
+  extends: .trivy-image
+  needs: [build-image]
+sbom-and-sign:
+  extends: .sbom-and-sign
+  needs: [build-image, trivy-image]
+
+qa-security-scan:
+  extends: .security-gate
+  needs: [gitleaks, semgrep, trivy-fs, checkov, trivy-image]
+  variables:
+    GATE_BRANCH: qa
+  script:
+    - !reference [.security-gate, script]
+    - echo "gate exit $GATE_EXIT (QA continues to testing; criticals become Jira tickets and block release)"
+
+jira-tickets:
+  extends: .jira-tickets
+  stage: gate
+  needs: [qa-security-scan]
+
+deploy-qa:
+  extends: .kubernetes-deploy
+  needs: [build-image, sbom-and-sign, qa-security-scan]
+  rules:
+    - if: $CI_COMMIT_BRANCH == "qa"
+
+qa-integration:
+  extends: .qa-integration
+  needs: [unit-tests]
+qa-performance:
+  extends: .qa-performance
+  needs: [deploy-qa]
+  rules:
+    - if: $CI_COMMIT_BRANCH == "qa"
+api-contract:
+  extends: .qa-api-contract
+  needs: [deploy-qa]
+  rules:
+    - if: $CI_COMMIT_BRANCH == "qa"
+zap-baseline:
+  extends: .zap-baseline
+  needs: [deploy-qa]
+  rules:
+    - if: $CI_COMMIT_BRANCH == "qa"
+
+qa-status:
+  extends: .python
+  stage: release
+  needs: [qa-security-scan, qa-integration, jira-tickets]
+  script:
+    - pip install -q pyyaml
+    - source scripts/ci/load-integration-secrets.sh || true
+    - open=$(python integrations/jira/validate-ticket.py --findings reports/tickets.json --count 2>/dev/null || echo 0)
+    - approved=$(scripts/ci/gitlab-mr-approved.sh || echo pending)
+    - scripts/ci/promote.sh qa --gate reports/gate.json --tests-passed true --mr-created true --open-critical-tickets "$open" --approved "$approved"
+  allow_failure:
+    exit_codes: [2]
+  artifacts:
+    paths: [reports/promotion.json]
+
+release-preparation:
+  extends: .python
+  stage: release
+  needs: [qa-status]
+  rules:
+    - if: $CI_COMMIT_BRANCH == "qa"
+  script:
+    - test "$(jq -r .action reports/promotion.json)" = "release" || { echo "not releasable yet"; exit 1; }
+    - |
+      code=$(curl -s -o mr.json -w '%{http_code}' -X POST -H "PRIVATE-TOKEN: $GITLAB_API_TOKEN" \
+        "$CI_API_V4_URL/projects/$CI_PROJECT_ID/merge_requests" --data-urlencode "source_branch=qa" \
+        --data-urlencode "target_branch=$CI_DEFAULT_BRANCH" --data-urlencode "title=release: qa to $CI_DEFAULT_BRANCH ($CI_COMMIT_SHORT_SHA)")
+      if [ "$code" != "201" ] && [ "$code" != "409" ]; then
+        scripts/ci/notify.sh mr-error-alert "summary=Release MR creation failed (HTTP $code)" "branch=qa" "pipeline_url=$CI_PIPELINE_URL"
+        exit 1
+      fi
+
+qa-pipeline-alert:
+  extends: .notify
+  when: on_failure
+  variables:
+    CARD: qa-pipeline-alert
+    SUMMARY: "QA pipeline failed: tests, scans or release preparation"

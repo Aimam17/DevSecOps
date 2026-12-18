@@ -1,0 +1,14 @@
+---
+cis_sysctl:
+  net.ipv4.ip_forward: 0
+  net.ipv4.conf.all.send_redirects: 0
+  net.ipv4.conf.default.send_redirects: 0
+  net.ipv4.conf.all.accept_redirects: 0
+  net.ipv4.conf.all.accept_source_route: 0
+  net.ipv4.conf.all.log_martians: 1
+  net.ipv4.tcp_syncookies: 1
+  kernel.randomize_va_space: 2
+  fs.suid_dumpable: 0
+cis_disabled_filesystems: [cramfs, freevxfs, hfs, hfsplus, jffs2, squashfs, udf]
+cis_password_max_days: 365
+cis_is_container_host: false

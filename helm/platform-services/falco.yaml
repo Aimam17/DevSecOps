@@ -1,0 +1,8 @@
+driver: { kind: modern_ebpf }
+falcosidekick:
+  enabled: true
+  config:
+    datadog: { host: "https://api.datadoghq.com" }   # API key from Vault via the operator
+customRules:
+  app-rules.yaml: |-
+    # synced from kubernetes/security/falco/rules.yaml

@@ -1,0 +1,11 @@
+plugin: azure.azcollection.azure_rm
+auth_source: auto
+include_vm_resource_groups: ["*"]
+conditional_groups:
+  managed: tags['managed-by'] == 'terraform'
+keyed_groups:
+  - key: tags.role | default('none')
+    prefix: role
+  - key: tags.environment | default('none')
+    prefix: env
+plain_host_names: true

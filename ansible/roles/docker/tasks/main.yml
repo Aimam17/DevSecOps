@@ -1,0 +1,28 @@
+---
+- name: Install Docker engine
+  ansible.builtin.package:
+    name: "{{ 'docker.io' if ansible_facts['os_family'] == 'Debian' else 'moby-engine' }}"
+    state: present
+
+- name: Ensure /etc/docker exists
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write hardened daemon.json (CIS Docker 2.x)
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: "{{ docker_daemon_config | to_nice_json }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart docker
+
+- name: Enable docker
+  ansible.builtin.service:
+    name: docker
+    enabled: true
+    state: started

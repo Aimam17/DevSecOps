@@ -1,0 +1,107 @@
+# Merge Request Creation -> Master Security Scan Policy -> (New Critical -> Leadership + Security Approvals) -> Merge ->
+# Bulk Deploy (AWS, Azure, GCP; Release Failed -> Release Alert) -> Master branch -> scans keep running on main.
+variables:
+  DEPLOY_ENV: prod
+
+gitleaks:
+  extends: .gitleaks
+semgrep:
+  extends: .semgrep
+trivy-fs:
+  extends: .trivy-fs
+checkov:
+  extends: .checkov
+
+master-security-scan-policy:
+  extends: .security-gate
+  needs: [gitleaks, semgrep, trivy-fs, checkov]
+  variables:
+    GATE_BRANCH: main
+  script:
+    - !reference [.security-gate, script]
+    - approved=$(scripts/ci/gitlab-mr-approved.sh || echo pending)
+    - scripts/ci/promote.sh release --gate reports/gate.json --approved "$approved"
+  allow_failure:
+    exit_codes: [2]
+
+build-image:
+  extends: .docker-build
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+trivy-image:
+  extends: .trivy-image
+  needs: [build-image]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+sbom-and-sign:
+  extends: .sbom-and-sign
+  needs: [build-image, trivy-image]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+plan-prod:
+  extends: .terraform-plan
+  parallel:
+    matrix:
+      - TF_ROOT: [terraform/environments/aws/prod, terraform/environments/azure/prod, terraform/environments/gcp/prod]
+  rules:
+    - changes: ["terraform/**/*"]
+
+apply-prod:
+  extends: .terraform-apply
+  needs: [plan-prod, master-security-scan-policy]
+  when: manual                 # protected environment: platform + security approvals (approval-matrix terraform_prod_apply)
+  parallel:
+    matrix:
+      - TF_ROOT: [terraform/environments/aws/prod, terraform/environments/azure/prod, terraform/environments/gcp/prod]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: ["terraform/**/*"]
+
+bulk-deploy:
+  extends: .kubernetes-deploy
+  needs: [sbom-and-sign, build-image, master-security-scan-policy]
+  when: manual                 # protected "prod" environment requires release-manager + leadership approvals
+  resource_group: production
+  environment:
+    name: prod
+    deployment_tier: production
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+release-status:
+  extends: .python
+  stage: release
+  needs: [bulk-deploy, master-security-scan-policy]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - pip install -q pyyaml
+    - scripts/ci/promote.sh release --gate reports/gate.json --approved true --deploy-ok true
+
+record-baseline:
+  extends: .record-baseline
+  needs: [master-security-scan-policy]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+tag-release:
+  extends: .release
+  needs: []
+  rules:
+    - if: $CI_COMMIT_TAG
+
+rollback-prod:
+  extends: .rollback
+  needs: []
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+  allow_failure: true
+
+release-alert:
+  extends: .notify
+  when: on_failure
+  variables:
+    CARD: release-failed
+    SUMMARY: "Release failed on main: rollout halted. Rollback job available (docs/runbooks/rollback.md)"

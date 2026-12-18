@@ -1,0 +1,25 @@
+name: teams-notification
+description: Send one of the integrations/teams Adaptive Cards. The webhook URL is read from Vault; printed in dry-run otherwise.
+inputs:
+  card:
+    description: Card template (security-alert, pipeline-failure, qa-pipeline-alert, mr-error-alert, release-status, release-failed, drift-detected, vault-unavailable)
+    required: true
+  summary:
+    description: One-line summary shown on the card
+    required: true
+  severity:
+    description: Severity label
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        CARD: ${{ inputs.card }}
+        SUMMARY: ${{ inputs.summary }}
+        SEVERITY: ${{ inputs.severity }}
+      run: |
+        "$GITHUB_WORKSPACE/scripts/ci/notify.sh" "$CARD" "summary=$SUMMARY" "severity=$SEVERITY" \
+          "branch=$GITHUB_REF_NAME" "project=$GITHUB_REPOSITORY" \
+          "pipeline_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

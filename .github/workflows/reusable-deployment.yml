@@ -1,0 +1,77 @@
+# GitOps deployment: pin the signed digest in helm/application/environments/<env>.yaml and let Argo CD sync.
+# The job runs in a GitHub environment (prod: required reviewers). Without ARGOCD_SERVER configured it is a
+# dry run that shows exactly which digest would be deployed.
+name: reusable-deployment
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: dev | qa | prod
+        type: string
+        required: true
+      image:
+        description: Image repository
+        type: string
+        required: true
+      digest:
+        description: Image digest (sha256:...)
+        type: string
+        required: true
+    outputs:
+      deployed:
+        description: "true when Argo CD reported Synced/Healthy"
+        value: ${{ jobs.deploy.outputs.deployed }}
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      id-token: write
+    outputs:
+      deployed: ${{ steps.sync.outputs.deployed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: sigstore/cosign-installer@v3
+      - name: Verify signature before deploying
+        env:
+          REF: ${{ inputs.image }}@${{ inputs.digest }}
+        run: |
+          cosign verify "$REF" --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/.github/workflows/" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+      - name: Pin digest for ${{ inputs.environment }}
+        env:
+          ENV_NAME: ${{ inputs.environment }}
+          IMAGE: ${{ inputs.image }}
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          f="helm/application/environments/${ENV_NAME}.yaml"
+          yq -i ".image.repository = \"$IMAGE\" | .image.digest = \"$DIGEST\"" "$f"
+          git diff --stat
+          echo "### ${ENV_NAME}: ${IMAGE}@${DIGEST}" >> "$GITHUB_STEP_SUMMARY"
+      - uses: ./.github/actions/vault-auth
+        with:
+          vault-addr: ${{ vars.VAULT_ADDR }}
+          environment: ${{ inputs.environment }}
+      - id: sync
+        env:
+          ARGOCD_SERVER: ${{ vars.ARGOCD_SERVER }}
+          ENV_NAME: ${{ inputs.environment }}
+        run: |
+          if [ -z "$ARGOCD_SERVER" ]; then
+            echo "::notice::ARGOCD_SERVER not configured: dry run, digest not committed"
+            echo "deployed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git config user.name "devsecops-ci"; git config user.email "ci@users.noreply.github.com"
+          git commit -am "ci(deploy): sample-api ${ENV_NAME} [skip ci]" && git push
+          ARGOCD_AUTH_TOKEN=$(curl -fsS -H "X-Vault-Token: $VAULT_TOKEN" "$VAULT_ADDR/v1/kv/data/ci/github/${ENV_NAME}/argocd" | jq -r .data.data.token)
+          echo "::add-mask::$ARGOCD_AUTH_TOKEN"
+          ARGOCD_AUTH_TOKEN="$ARGOCD_AUTH_TOKEN" scripts/ci/argocd-wait.sh "sample-api-aws-${ENV_NAME}" "sample-api-azure-${ENV_NAME}" "sample-api-gcp-${ENV_NAME}"
+          echo "deployed=true" >> "$GITHUB_OUTPUT"

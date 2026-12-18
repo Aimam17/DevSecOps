@@ -1,0 +1,42 @@
+# One Application per registered cluster. Clusters are labelled cloud=aws|azure|gcp and env=dev|qa|prod
+# when they are added to Argo CD (terraform/modules/*/eks|aks|gke outputs -> argocd cluster add).
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: sample-api
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchExpressions:
+            - { key: cloud, operator: In, values: [aws, azure, gcp] }
+            - { key: env, operator: In, values: [dev, qa, prod] }
+  template:
+    metadata:
+      name: 'sample-api-{{ .metadata.labels.cloud }}-{{ .metadata.labels.env }}'
+      labels: { team: payments }
+    spec:
+      project: applications
+      source:
+        repoURL: https://github.com/Aimam17/DevSecOps.git
+        targetRevision: main
+        path: helm/application
+        helm:
+          valueFiles:
+            - values.yaml
+            - 'values-{{ .metadata.labels.cloud }}.yaml'
+            - 'environments/{{ .metadata.labels.env }}.yaml'
+      destination: { server: '{{ .server }}', namespace: sample-api }
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=false, ServerSideApply=true]
+        retry: { limit: 3, backoff: { duration: 30s, factor: 2, maxDuration: 5m } }
+  templatePatch: |
+    {{- if eq .metadata.labels.env "prod" }}
+    spec:
+      syncPolicy:
+        automated: null   # production syncs only after the release approval (manual sync / sync window)
+    {{- end }}

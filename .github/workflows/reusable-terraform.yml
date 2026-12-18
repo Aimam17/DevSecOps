@@ -1,0 +1,98 @@
+# Terraform plan/apply for one root. Credentials: cloud OIDC federation (cloud-auth) + Vault for provider tokens.
+# Apply runs in a GitHub environment, so prod applies wait for the environment's required reviewers.
+name: reusable-terraform
+on:
+  workflow_call:
+    inputs:
+      root:
+        description: Terraform root, e.g. terraform/environments/aws/dev
+        type: string
+        required: true
+      cloud:
+        description: aws | azure | gcp
+        type: string
+        required: true
+      environment:
+        description: dev | qa | prod
+        type: string
+        required: true
+      apply:
+        description: Apply the saved plan
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    if: vars.CLOUD_DEPLOY_ENABLED == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - uses: ./.github/actions/cloud-auth
+        with:
+          cloud: ${{ inputs.cloud }}
+          aws-role-arn: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          gcp-workload-identity-provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          gcp-service-account: ${{ vars.GCP_PLAN_SERVICE_ACCOUNT }}
+      - id: plan
+        env:
+          ROOT: ${{ inputs.root }}
+        run: |
+          terraform -chdir="$ROOT" init -input=false
+          set +e; terraform -chdir="$ROOT" plan -input=false -lock-timeout=5m -detailed-exitcode -out=tfplan; rc=$?; set -e
+          [ "$rc" -eq 1 ] && exit 1
+          echo "changes=$([ "$rc" -eq 2 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          terraform -chdir="$ROOT" show -no-color tfplan > plan.txt
+          { echo '```'; head -c 60000 plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-${{ inputs.cloud }}-${{ inputs.environment }}-${{ github.run_id }}
+          path: ${{ inputs.root }}/tfplan
+
+  apply:
+    needs: plan
+    if: inputs.apply && needs.plan.outputs.changes == 'true'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}-infrastructure
+    concurrency:
+      group: terraform-${{ inputs.root }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - uses: ./.github/actions/cloud-auth
+        with:
+          cloud: ${{ inputs.cloud }}
+          aws-role-arn: ${{ vars.AWS_APPLY_ROLE_ARN }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          gcp-workload-identity-provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          gcp-service-account: ${{ vars.GCP_APPLY_SERVICE_ACCOUNT }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: tfplan-${{ inputs.cloud }}-${{ inputs.environment }}-${{ github.run_id }}
+          path: ${{ inputs.root }}
+      - env:
+          ROOT: ${{ inputs.root }}
+        run: |
+          terraform -chdir="$ROOT" init -input=false
+          terraform -chdir="$ROOT" apply -input=false -lock-timeout=5m tfplan

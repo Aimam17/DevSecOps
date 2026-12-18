@@ -1,0 +1,19 @@
+# Container security baseline. Enforced by Conftest on Dockerfiles (docker/policies/dockerfile.rego), by Trivy
+# config scans, and at admission by Kyverno (kubernetes/security/kyverno).
+version: 1
+require:
+  non_root_user: true            # USER must be set and not root/0
+  multi_stage: true
+  no_latest_tag: true            # FROM must not use :latest
+  healthcheck_or_probes: true
+  signed_digest_at_deploy: true  # Cosign signature on the exact digest, verified by Kyverno
+  sbom: [spdx-json, cyclonedx-json]
+runtime:
+  read_only_root_filesystem: true
+  drop_capabilities: [ALL]
+  allow_privilege_escalation: false
+  seccomp_profile: RuntimeDefault
+deny:
+  - ADD with remote URLs (use COPY + checksum)
+  - curl | sh installers
+  - secrets in build args or ENV

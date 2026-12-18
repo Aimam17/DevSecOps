@@ -1,0 +1,42 @@
+# Only images signed by this repository's CI (Cosign keyless, GitHub OIDC) and carrying an SBOM attestation run.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: verify-image-signatures
+  annotations:
+    policies.kyverno.io/title: Verify image signatures and SBOM
+    policies.kyverno.io/severity: high
+spec:
+  validationFailureAction: Enforce
+  webhookTimeoutSeconds: 30
+  background: false
+  rules:
+    - name: verify-signature-and-sbom
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaceSelector:
+                matchLabels: { pod-security.kubernetes.io/enforce: restricted }
+      verifyImages:
+        - imageReferences:
+            - "ghcr.io/aimam17/*"
+            - "*.dkr.ecr.*.amazonaws.com/*"
+            - "*.azurecr.io/*"
+            - "*-docker.pkg.dev/*"
+          mutateDigest: true
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                - keyless:
+                    issuer: https://token.actions.githubusercontent.com
+                    subjectRegExp: "^https://github.com/Aimam17/DevSecOps/.github/workflows/.+@refs/heads/(main|qa|dev|predev)$"
+                    rekor: { url: https://rekor.sigstore.dev }
+          attestations:
+            - type: https://spdx.dev/Document
+              attestors:
+                - entries:
+                    - keyless:
+                        issuer: https://token.actions.githubusercontent.com
+                        subjectRegExp: "^https://github.com/Aimam17/DevSecOps/.github/workflows/.+$"

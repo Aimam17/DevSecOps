@@ -1,0 +1,23 @@
+# Datadog Agent on EKS / AKS / GKE (helm chart datadog/datadog). API key from Vault via Secrets Operator.
+datadog:
+  apiKeyExistingSecret: datadog-api-key
+  appKeyExistingSecret: datadog-app-key
+  site: datadoghq.com
+  logs: { enabled: true, containerCollectAll: true }
+  apm: { instrumentation: { enabled: false }, portEnabled: true }
+  processAgent: { enabled: true, processCollection: false }
+  networkMonitoring: { enabled: true }
+  securityAgent:
+    runtime: { enabled: false }       # Falco covers runtime detection
+    compliance: { enabled: true }     # CIS Kubernetes benchmark posture
+  kubeStateMetricsCore: { enabled: true }
+  orchestratorExplorer: { enabled: true }
+  dogstatsd: { useHostPort: true }
+clusterAgent:
+  enabled: true
+  replicas: 2
+  admissionController: { enabled: true, mutateUnlabelled: false }
+agents:
+  containers:
+    agent:
+      resources: { requests: { cpu: 200m, memory: 256Mi }, limits: { memory: 512Mi } }

@@ -1,0 +1,48 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "size": "Large",
+      "weight": "Bolder",
+      "text": "QA pipeline: tests failed",
+      "color": "Attention",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "${summary}",
+      "wrap": true
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        {
+          "title": "Repository",
+          "value": "${repository}"
+        },
+        {
+          "title": "Branch",
+          "value": "${branch}"
+        },
+        {
+          "title": "Failed Tests",
+          "value": "${failed_tests}"
+        },
+        {
+          "title": "Commit",
+          "value": "${commit}"
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.OpenUrl",
+      "title": "Open pipeline",
+      "url": "${pipeline_url}"
+    }
+  ]
+}

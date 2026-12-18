@@ -1,0 +1,11 @@
+# Security updates only (version updates are handled by Renovate, see renovate.json).
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /applications/sample-api
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 0
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 0

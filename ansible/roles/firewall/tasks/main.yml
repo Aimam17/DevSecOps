@@ -1,0 +1,32 @@
+---
+- name: Install ufw (Debian family)
+  ansible.builtin.package:
+    name: ufw
+    state: present
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Allow management ports from internal ranges
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.0 | string }}"
+    proto: tcp
+    from_ip: "{{ item.1 }}"
+  loop: "{{ firewall_allowed_tcp_ports | product(firewall_allowed_sources) | list }}"
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Default deny inbound, enable logging
+  community.general.ufw:
+    state: enabled
+    direction: incoming
+    policy: deny
+    logging: "on"
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Firewalld baseline (RedHat family)
+  ansible.posix.firewalld:
+    port: "{{ item }}/tcp"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ firewall_allowed_tcp_ports }}"
+  when: ansible_facts['os_family'] == 'RedHat'

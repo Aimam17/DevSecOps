@@ -1,0 +1,153 @@
+# Dev and QA branches: scan, build, sign, deploy, then promote along the diagram.
+#   dev: Security Scans -> Report -> (critical) Critical Alert | Auto Deploy -> QA (opens the dev -> qa PR)
+#   qa:  QA Pipeline (code test) -> QA status -> Jira tickets / "Has the ticket been closed?" -> Release Preparation (qa -> main PR)
+name: cd
+on:
+  push:
+    branches: [dev, qa]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q -e ".[dev]" -r applications/sample-api/requirements.txt
+      - run: pytest -q
+
+  image:
+    needs: tests
+    uses: ./.github/workflows/reusable-docker.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    with:
+      push: true
+
+  security:
+    needs: image
+    uses: ./.github/workflows/reusable-security.yml
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      framework-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      branch-class: ${{ github.ref_name }}
+      image: ${{ needs.image.outputs.image }}@${{ needs.image.outputs.digest }}
+
+  deploy:
+    needs: [image, security]
+    if: needs.security.outputs.blocked != 'true'
+    uses: ./.github/workflows/reusable-deployment.yml
+    permissions:
+      contents: write
+      id-token: write
+    with:
+      environment: ${{ github.ref_name }}
+      image: ${{ needs.image.outputs.image }}
+      digest: ${{ needs.image.outputs.digest }}
+
+  qa-tests:
+    needs: deploy
+    if: github.ref_name == 'qa'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q -e ".[dev]" -r applications/sample-api/requirements.txt
+      - name: QA pipeline (code test)
+        run: pytest -q tests/integration tests/end-to-end
+      - name: API contract (Newman) against the QA deployment
+        if: vars.QA_APP_URL != ''
+        env:
+          BASE_URL: ${{ vars.QA_APP_URL }}
+        run: npx --yes newman@6 run tests/integration/api/sample-api.postman_collection.json --env-var "baseUrl=$BASE_URL"
+      - name: Performance (k6) against the QA deployment
+        if: vars.QA_APP_URL != ''
+        env:
+          BASE_URL: ${{ vars.QA_APP_URL }}
+        run: docker run --rm -i -e BASE_URL grafana/k6:0.56.0 run - < tests/performance/load-test.js
+
+  promote:
+    needs: [security, deploy, qa-tests]
+    if: always() && needs.security.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q pyyaml
+      - uses: actions/download-artifact@v4
+        with:
+          name: gate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports
+      - uses: ./.github/actions/vault-auth
+        with:
+          vault-addr: ${{ vars.VAULT_ADDR }}
+          environment: ${{ github.ref_name }}
+      - name: Jira tickets for criticals (deduplicated)
+        if: github.ref_name == 'qa'
+        run: |
+          source scripts/ci/load-integration-secrets.sh
+          python integrations/jira/create-ticket.py --findings reports/tickets.json --branch qa --owner "$GITHUB_ACTOR"
+      - name: Promotion decision
+        id: p
+        env:
+          DEPLOY_OK: ${{ needs.deploy.result == 'success' }}
+          QA_OK: ${{ needs.qa-tests.result == 'success' }}
+          PYTHONPATH: scripts
+        run: |
+          set +e
+          if [ "$GITHUB_REF_NAME" = dev ]; then
+            scripts/ci/promote.sh dev-to-qa --gate reports/gate.json --pipeline-ok "$DEPLOY_OK"
+          else
+            source scripts/ci/load-integration-secrets.sh
+            open=$(python integrations/jira/validate-ticket.py --findings reports/tickets.json --count)
+            scripts/ci/promote.sh qa --gate reports/gate.json --tests-passed "$QA_OK" --mr-created true --open-critical-tickets "$open"
+          fi
+          rc=$?; set -e
+          echo "action=$(jq -r .action reports/promotion.json)" >> "$GITHUB_OUTPUT"
+          exit $([ $rc -eq 1 ] && echo 1 || echo 0)
+      - name: Open the next promotion pull request
+        if: steps.p.outputs.action == 'deploy' || steps.p.outputs.action == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          target=$([ "$GITHUB_REF_NAME" = dev ] && echo qa || echo main)
+          if ! git ls-remote --exit-code --heads origin "$target" >/dev/null; then
+            echo "::notice::branch $target does not exist yet; skipping PR"; exit 0
+          fi
+          gh pr create --base "$target" --head "$GITHUB_REF_NAME" \
+            --title "chore(release): promote $GITHUB_REF_NAME to $target" \
+            --body "Automated promotion after a green $GITHUB_REF_NAME pipeline. Gate report: run $GITHUB_RUN_ID." \
+          || {
+            gh pr list --base "$target" --head "$GITHUB_REF_NAME" --json number --jq 'length' | grep -q '^[1-9]' && echo "PR already open" && exit 0
+            scripts/ci/notify.sh mr-error-alert "summary=Could not open $GITHUB_REF_NAME -> $target PR" "branch=$GITHUB_REF_NAME"; exit 1; }
+
+  failure-alert:
+    needs: [tests, image, security, deploy, qa-tests, promote]
+    if: failure()
+    uses: ./.github/workflows/reusable-notifications.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      card: ${{ github.ref_name == 'qa' && 'qa-pipeline-alert' || 'security-alert' }}
+      summary: "${{ github.ref_name }} pipeline failed (scans, tests or deploy)"

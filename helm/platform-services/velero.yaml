@@ -1,0 +1,4 @@
+# Cloud-specific backup location / snapshot plugin are set per cloud (see terraform outputs).
+deployNodeAgent: true
+schedules: {}          # schedules live in kubernetes/backup/ as GitOps-managed CRs
+credentials: { useSecret: false }   # workload identity, no static keys

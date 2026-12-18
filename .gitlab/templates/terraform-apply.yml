@@ -1,0 +1,11 @@
+# Applies exactly the reviewed plan artifact. prod applies are manual and gated by a protected environment
+# (deployment approvals: platform + security, approval-matrix.yaml terraform_prod_apply).
+.terraform-apply:
+  extends: [.terraform, .vault-auth]
+  stage: deploy
+  resource_group: terraform-$TF_ROOT
+  script:
+    - terraform -chdir="$TF_ROOT" init -input=false
+    - terraform -chdir="$TF_ROOT" apply -lock-timeout=5m -input=false tfplan
+  environment:
+    name: $DEPLOY_ENV-infrastructure

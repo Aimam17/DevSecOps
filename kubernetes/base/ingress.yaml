@@ -1,0 +1,16 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sample-api
+  annotations: {}   # cloud overlays set the controller, TLS certificate and WAF
+spec:
+  rules:
+    - host: sample-api.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: sample-api, port: { name: http } } }
+  tls:
+    - hosts: [sample-api.example.com]
+      secretName: sample-api-tls

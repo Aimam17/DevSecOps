@@ -1,0 +1,13 @@
+# Velero: nightly backup of application namespaces (cluster objects + volume snapshots), kept 30 days.
+apiVersion: velero.io/v1
+kind: Schedule
+metadata:
+  name: apps-nightly
+  namespace: velero
+spec:
+  schedule: "0 3 * * *"
+  template:
+    includedNamespaces: [sample-api, apps]
+    snapshotVolumes: true
+    ttl: 720h0m0s
+    storageLocation: default

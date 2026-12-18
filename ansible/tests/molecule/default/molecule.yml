@@ -1,0 +1,28 @@
+---
+# molecule test -s default (from ansible/): hardening roles against Ubuntu 24.04 and Rocky 9 containers.
+driver:
+  name: docker
+platforms:
+  - name: ubuntu-noble
+    image: geerlingguy/docker-ubuntu2404-ansible:latest
+    pre_build_image: true
+    privileged: false
+    cgroupns_mode: host
+    volumes: ["/sys/fs/cgroup:/sys/fs/cgroup:rw"]
+    command: /lib/systemd/systemd
+  - name: rocky-9
+    image: geerlingguy/docker-rockylinux9-ansible:latest
+    pre_build_image: true
+    cgroupns_mode: host
+    volumes: ["/sys/fs/cgroup:/sys/fs/cgroup:rw"]
+    command: /usr/lib/systemd/systemd
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: ../../roles
+  inventory:
+    group_vars:
+      all:
+        cis_is_container_host: true
+verifier:
+  name: ansible

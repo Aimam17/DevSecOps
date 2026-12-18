@@ -1,0 +1,21 @@
+# Every new namespace gets a default-deny NetworkPolicy.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: generate-default-deny
+spec:
+  rules:
+    - name: default-deny
+      match: { any: [{ resources: { kinds: [Namespace] } }] }
+      exclude:
+        any: [{ resources: { namespaces: [kube-system, kube-public, kyverno, argocd, vault, datadog] } }]
+      generate:
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        name: default-deny-all
+        namespace: "{{request.object.metadata.name}}"
+        synchronize: true
+        data:
+          spec:
+            podSelector: {}
+            policyTypes: [Ingress, Egress]

@@ -1,0 +1,5 @@
+cloud: azure
+image: { repository: devsecopsacr.azurecr.io/sample-api }
+ingress: { className: azure-application-gateway }
+serviceAccount:
+  annotations: { azure.workload.identity/client-id: "00000000-0000-0000-0000-000000000000" }

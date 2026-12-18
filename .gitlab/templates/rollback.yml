@@ -1,0 +1,17 @@
+# Manual, auditable rollback (docs/runbooks/rollback.md): abort the canary, then pin the previous digest in Git.
+.rollback:
+  stage: deploy
+  image: { name: quay.io/argoproj/argocd:v2.13.3, entrypoint: [""] }
+  when: manual
+  script:
+    - argocd login "$ARGOCD_SERVER" --sso=false --auth-token "$ARGOCD_AUTH_TOKEN" --grpc-web
+    - |
+      for cloud in ${ROLLBACK_CLOUDS:-aws azure gcp}; do
+        app="sample-api-$cloud-$DEPLOY_ENV"
+        argocd app actions run "$app" abort --kind Rollout || true
+        argocd app rollback "$app" "${ROLLBACK_REVISION:-0}"
+      done
+    - scripts/ci/notify.sh release-failed "summary=Rollback executed for $DEPLOY_ENV by $GITLAB_USER_LOGIN"
+  environment:
+    name: $DEPLOY_ENV
+    action: access

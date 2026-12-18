@@ -1,0 +1,43 @@
+name: vault-auth
+description: Exchange the job's GitHub OIDC token for a short-lived Vault token (role github-<environment>). Requires id-token write.
+inputs:
+  vault-addr:
+    description: Vault address
+    required: false
+    default: ""
+  environment:
+    description: Deployment environment (dev, qa, prod); selects the Vault role
+    required: true
+  required:
+    description: Fail the job when Vault is not configured or unreachable (fail securely)
+    required: false
+    default: "false"
+outputs:
+  authenticated:
+    description: "true when a Vault token was obtained"
+    value: ${{ steps.login.outputs.authenticated }}
+runs:
+  using: composite
+  steps:
+    - id: login
+      shell: bash
+      env:
+        VAULT_ADDR: ${{ inputs.vault-addr }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        REQUIRED: ${{ inputs.required }}
+      run: |
+        if [[ -z "$VAULT_ADDR" ]]; then
+          if [[ "$REQUIRED" == "true" ]]; then echo "::error::VAULT_ADDR not configured"; exit 1; fi
+          echo "::notice::Vault not configured for this repository; integrations run in dry-run mode"
+          echo "authenticated=false" >> "$GITHUB_OUTPUT"; exit 0
+        fi
+        if token=$("$GITHUB_WORKSPACE/vault/scripts/authenticate.sh" "$ENVIRONMENT"); then
+          echo "::add-mask::$token"
+          echo "VAULT_ADDR=$VAULT_ADDR" >> "$GITHUB_ENV"
+          echo "VAULT_TOKEN=$token" >> "$GITHUB_ENV"
+          echo "authenticated=true" >> "$GITHUB_OUTPUT"
+        else
+          "$GITHUB_WORKSPACE/scripts/ci/notify.sh" vault-unavailable "summary=Vault login failed for $ENVIRONMENT" \
+            "pipeline_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
+          echo "::error::Vault unavailable: failing securely"; exit 1
+        fi

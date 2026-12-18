@@ -1,0 +1,254 @@
+# Pull requests and work branches: validate everything in the repository, run the security gate for the
+# transition the PR represents (pipeline diagram), and wait for the required approval when the gate says so.
+name: ci
+on:
+  pull_request:
+  push:
+    branches-ignore: [main, master, dev, qa]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  classify:
+    runs-on: ubuntu-latest
+    outputs:
+      branch-class: ${{ steps.c.outputs.branch-class }}
+      stage: ${{ steps.c.outputs.stage }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        env:
+          PYTHONPATH: scripts
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref || github.ref_name }}
+        run: |
+          pip install -q pyyaml
+          python -m pipeline_kit check-branch "$HEAD"
+          python -m pipeline_kit classify --base "$BASE" --head "$HEAD" | tee -a "$GITHUB_OUTPUT"
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q -e ".[dev]" -r applications/sample-api/requirements.txt
+      - name: Lint
+        run: |
+          ruff check .
+          yamllint -c .yamllint .
+      - name: Commit messages follow the policy
+        if: github.event_name == 'pull_request'
+        env:
+          PYTHONPATH: scripts
+          RANGE: ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+        run: python -m pipeline_kit check-commits --range "$RANGE"
+      - name: Exceptions register is valid
+        env:
+          PYTHONPATH: scripts
+        run: python -m pipeline_kit validate-exceptions
+      - name: Unit, integration, end-to-end, policy and repository security tests
+        run: pytest -q --junitxml=pytest.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pytest-${{ github.run_id }}
+          path: pytest.xml
+
+  ansible:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q ansible-core ansible-lint
+      - run: ansible-galaxy collection install -r ansible/requirements.yml
+      - working-directory: ansible
+        run: |
+          ansible-lint playbooks roles
+          for p in playbooks/*.yml; do ansible-playbook --syntax-check -i localhost, "$p"; done
+
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/ci/install-tools.sh actionlint && actionlint -color
+
+  kubernetes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - run: scripts/ci/install-tools.sh kubeconform conftest kyverno
+      - name: Dockerfile policy (conftest, with its own unit tests)
+        run: |
+          conftest verify --policy docker/policies
+          conftest test --parser dockerfile --policy docker/policies docker/applications/Dockerfile docker/base-images/*/Dockerfile
+      - name: Kustomize overlays render and validate
+        run: |
+          for c in aws azure gcp; do
+            kubectl kustomize "kubernetes/overlays/$c" | kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.33.0
+          done
+          kubeconform -strict -summary -ignore-missing-schemas kubernetes/security/rbac kubernetes/security/pod-security
+      - name: Helm chart lints and renders for every cloud and environment
+        run: |
+          helm lint helm/application -f helm/application/environments/prod.yaml --set image.digest=sha256:$(printf '0%.0s' {1..64})
+          for c in aws azure gcp; do for e in dev qa prod; do
+            helm template sample-api helm/application -f "helm/application/values-$c.yaml" -f "helm/application/environments/$e.yaml" \
+              --set image.digest=sha256:$(printf 'a%.0s' {1..64}) \
+              | kubeconform -strict -summary -ignore-missing-schemas \
+                  -schema-location default \
+                  -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+          done; done
+      - name: Helm refuses to render without a pinned digest
+        run: "! helm template x helm/application --set image.digest= 2>/dev/null"
+      - name: Argo CD and platform manifests validate
+        run: |
+          kubeconform -strict -summary -ignore-missing-schemas \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            argocd kubernetes/backup kubernetes/security/kyverno/*.yaml vault/kubernetes
+      - name: Kyverno policy tests
+        run: kyverno test kubernetes/security/kyverno/tests
+
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Format
+        run: terraform fmt -check -recursive -diff
+      - name: Validate every root and module (offline backends)
+        run: |
+          set -e
+          roots=$(find terraform governance vault/terraform monitoring/datadog -name '*.tf' -not -path '*/.terraform/*' -not -path '*/tests/*' -exec dirname {} \; | sort -u)
+          for d in $roots; do
+            echo "::group::$d"
+            terraform -chdir="$d" init -backend=false -input=false -no-color > /dev/null
+            terraform -chdir="$d" validate -no-color
+            echo "::endgroup::"
+          done
+      - name: Unit tests (terraform test, mocked providers)
+        run: |
+          for d in $(find terraform/modules -name '*.tftest.hcl' -exec dirname {} \; | xargs -n1 dirname | sort -u); do
+            echo "== $d"; terraform -chdir="$d" test -no-color
+          done
+      - uses: terraform-linters/setup-tflint@v4
+      - name: tflint
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tflint --init --config "$PWD/terraform/.tflint.hcl"
+          tflint --recursive --config "$PWD/terraform/.tflint.hcl" --chdir terraform
+
+  checkov-iac:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q checkov==3.4.15
+      - name: Checkov (report; the gate decides)
+        run: checkov --config-file security/scanners/checkov.yaml --soft-fail --compact --quiet | tail -40
+
+  security:
+    needs: classify
+    uses: ./.github/workflows/reusable-security.yml
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      framework-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      branch-class: ${{ needs.classify.outputs.branch-class }}
+
+  gate-blocks-known-bad-build:
+    # Proves the control works: a build with a new critical CVE and a leaked secret must be blocked.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q pyyaml
+      - env:
+          PYTHONPATH: scripts
+        run: |
+          set +e
+          python -m pipeline_kit gate --branch dev --results security/test-fixtures/trivy-critical.json security/test-fixtures/gitleaks-secret.json
+          rc=$?
+          set -e
+          test "$rc" -eq 1 || { echo "::error::gate did not block a known-bad build"; exit 1; }
+          echo "gate blocked the known-bad build as required"
+
+  image:
+    needs: tests
+    uses: ./.github/workflows/reusable-docker.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    with:
+      push: false
+
+  promotion:
+    # The diagram decision for this transition. "await_approval" pauses at the approval job below.
+    needs: [classify, security]
+    runs-on: ubuntu-latest
+    outputs:
+      action: ${{ steps.p.outputs.action }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q pyyaml
+      - uses: actions/download-artifact@v4
+        with:
+          name: gate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports
+      - id: p
+        env:
+          STAGE: ${{ needs.classify.outputs.stage }}
+          PYTHONPATH: scripts
+        run: |
+          set +e
+          scripts/ci/promote.sh "$STAGE" --gate reports/gate.json --pipeline-ok true --tests-passed true --mr-created true
+          rc=$?
+          set -e
+          echo "action=$(jq -r .action reports/promotion.json)" >> "$GITHUB_OUTPUT"
+          [ "$rc" -eq 1 ] && { echo "::error::$(jq -r .edge reports/promotion.json)"; exit 1; }
+          exit 0
+
+  approval:
+    # Dev-Lead Approval / Leadership + Security Approvals. The "security-approval" environment has required
+    # reviewers (governance/github/environments.tf); this job waits until they approve or reject.
+    needs: [classify, promotion]
+    if: needs.promotion.outputs.action == 'await_approval'
+    runs-on: ubuntu-latest
+    environment: security-approval
+    steps:
+      - run: echo "Approved by environment reviewers for ${{ needs.classify.outputs.stage }}"
+
+  ci-failure-alert:
+    needs: [tests, ansible, kubernetes, terraform, security, promotion]
+    if: failure() && github.event_name == 'push'
+    uses: ./.github/workflows/reusable-notifications.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      card: pipeline-failure
+      summary: "CI failed on ${{ github.ref_name }}"

@@ -1,0 +1,52 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "size": "Large",
+      "weight": "Bolder",
+      "text": "Release failed \u2014 rollout halted",
+      "color": "Attention",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "${summary}",
+      "wrap": true
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        {
+          "title": "Repository",
+          "value": "${repository}"
+        },
+        {
+          "title": "Version",
+          "value": "${version}"
+        },
+        {
+          "title": "Environment",
+          "value": "${environment}"
+        },
+        {
+          "title": "Failed Step",
+          "value": "${failed_step}"
+        },
+        {
+          "title": "Rollback",
+          "value": "${rollback}"
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.OpenUrl",
+      "title": "Open pipeline",
+      "url": "${pipeline_url}"
+    }
+  ]
+}

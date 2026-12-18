@@ -1,0 +1,35 @@
+# Chaos Mesh experiments run in QA only (never prod) to prove PDB/HPA/readiness behave.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Schedule
+metadata:
+  name: sample-api-pod-kill
+  namespace: sample-api
+spec:
+  schedule: "@every 30m"
+  type: PodChaos
+  historyLimit: 5
+  concurrencyPolicy: Forbid
+  podChaos:
+    action: pod-kill
+    mode: one
+    selector:
+      namespaces: [sample-api]
+      labelSelectors:
+        app.kubernetes.io/name: sample-api
+---
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: sample-api-latency
+  namespace: sample-api
+spec:
+  action: delay
+  mode: all
+  selector:
+    namespaces: [sample-api]
+    labelSelectors:
+      app.kubernetes.io/name: sample-api
+  delay:
+    latency: 200ms
+    jitter: 50ms
+  duration: 5m

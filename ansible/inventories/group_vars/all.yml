@@ -1,0 +1,9 @@
+---
+ansible_user: ansible
+# Secrets are looked up from Vault at run time, never stored in inventory.
+datadog_api_key: "{{ lookup('community.hashi_vault.vault_kv2_get', 'platform/datadog', engine_mount_point='kv').secret.api_key | default('') }}"
+ssh_allowed_users: [ansible]
+ssh_trusted_user_ca_keys_url: "{{ lookup('env', 'VAULT_ADDR') }}/v1/ssh-client-signer/public_key"
+firewall_allowed_tcp_ports: [22]
+firewall_allowed_sources: [10.0.0.0/8]
+patching_reboot_allowed: true

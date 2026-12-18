@@ -1,0 +1,32 @@
+# Short-lived credentials only: the job's OIDC id_token is exchanged for a Vault token (vault/scripts/authenticate.sh),
+# and cloud access uses Vault dynamic credentials or direct workload identity federation. No static keys in CI variables.
+.vault-auth:
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: https://vault.example.com
+  variables:
+    VAULT_ADDR: https://vault.example.com
+  before_script:
+    - export VAULT_TOKEN="$(vault/scripts/authenticate.sh "${DEPLOY_ENV:-dev}")"
+    - test -n "$VAULT_TOKEN" || { echo "Vault login failed: failing securely"; exit 1; }
+
+.cloud-auth-aws:
+  extends: .vault-auth
+  script:
+    - eval "$(curl -fsS -H "X-Vault-Token: $VAULT_TOKEN" "$VAULT_ADDR/v1/aws/creds/ci-deployer" | jq -r '.data | "export AWS_ACCESS_KEY_ID=\(.access_key) AWS_SECRET_ACCESS_KEY=\(.secret_key) AWS_SESSION_TOKEN=\(.security_token // "")"')"
+
+.cloud-auth-gcp:
+  id_tokens:
+    GCP_ID_TOKEN:
+      aud: https://iam.googleapis.com/${GCP_WORKLOAD_IDENTITY_PROVIDER}
+  before_script:
+    - echo "$GCP_ID_TOKEN" > /tmp/oidc && gcloud iam workload-identity-pools create-cred-config "$GCP_WORKLOAD_IDENTITY_PROVIDER"
+        --service-account="$GCP_SERVICE_ACCOUNT" --credential-source-file=/tmp/oidc --output-file=/tmp/gcp.json
+    - export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp.json
+
+.cloud-auth-azure:
+  id_tokens:
+    AZURE_ID_TOKEN:
+      aud: api://AzureADTokenExchange
+  before_script:
+    - az login --service-principal -u "$AZURE_CLIENT_ID" --tenant "$AZURE_TENANT_ID" --federated-token "$AZURE_ID_TOKEN" --output none

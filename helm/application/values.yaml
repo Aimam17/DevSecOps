@@ -1,0 +1,37 @@
+# Onboarding: a service sets name, image and (optionally) strategy; everything else is inherited.
+name: sample-api
+environment: dev
+cloud: aws
+image:
+  repository: ghcr.io/aimam17/sample-api
+  digest: ""                 # required: the signed digest promoted by CI (sha256:...)
+replicas: 3
+port: 8080
+strategy: canary             # rolling | canary | bluegreen
+canary:
+  steps:
+    - setWeight: 10
+    - pause: { duration: 5m }
+    - analysis: { templates: [{ templateName: datadog-error-rate }] }
+    - setWeight: 50
+    - pause: { duration: 10m }
+    - analysis: { templates: [{ templateName: datadog-error-rate }] }
+analysis:
+  maxErrorRate: 0.01         # abort the rollout if more than 1% of requests fail
+  datadogQuery: "sum:trace.http.request.errors{service:{{args.service}},env:{{args.env}}}.as_count() / sum:trace.http.request.hits{service:{{args.service}},env:{{args.env}}}.as_count()"
+resources:
+  requests: { cpu: 100m, memory: 128Mi }
+  limits: { cpu: 500m, memory: 256Mi }
+autoscaling: { enabled: true, min: 3, max: 12, cpu: 70 }
+pdb: { minAvailable: 2 }
+ingress:
+  enabled: true
+  host: sample-api.example.com
+  className: ""              # alb | azure-application-gateway | gce (from the cloud values file)
+  annotations: {}
+serviceAccount:
+  annotations: {}            # workload identity binding per cloud
+vault:
+  enabled: true
+  role: sample-api
+  secretPath: kv/data/apps/sample-api/app

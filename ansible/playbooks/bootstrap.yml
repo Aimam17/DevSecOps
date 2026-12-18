@@ -1,0 +1,18 @@
+---
+- name: Bootstrap new hosts (baseline packages, time sync, ansible user)
+  hosts: all
+  become: true
+  tasks:
+    - name: Install baseline packages
+      ansible.builtin.package:
+        name: [chrony, curl, jq, ca-certificates]
+        state: present
+
+    - name: Enable time sync
+      ansible.builtin.service:
+        name: "{{ 'chrony' if ansible_facts['os_family'] == 'Debian' else 'chronyd' }}"
+        enabled: true
+        state: started
+
+- name: Harden
+  ansible.builtin.import_playbook: hardening.yml

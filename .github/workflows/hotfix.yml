@@ -1,0 +1,115 @@
+# Hotfix path (from a Critical Alert): branch hotfix/* from main, full scans, emergency approval, deploy to prod,
+# then back-merge. Secrets found in a hotfix are never approvable (rotate first).
+name: hotfix
+on:
+  push:
+    branches: ["hotfix/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q -e ".[dev]" -r applications/sample-api/requirements.txt
+      - run: pytest -q
+
+  image:
+    needs: tests
+    uses: ./.github/workflows/reusable-docker.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    with:
+      push: true
+
+  security:
+    needs: image
+    uses: ./.github/workflows/reusable-security.yml
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      framework-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      branch-class: hotfix
+      image: ${{ needs.image.outputs.image }}@${{ needs.image.outputs.digest }}
+
+  decision:
+    needs: security
+    runs-on: ubuntu-latest
+    outputs:
+      action: ${{ steps.p.outputs.action }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q pyyaml
+      - uses: actions/download-artifact@v4
+        with:
+          name: gate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports
+      - id: p
+        env:
+          PYTHONPATH: scripts
+        run: |
+          set +e; scripts/ci/promote.sh hotfix --gate reports/gate.json; rc=$?; set -e
+          echo "action=$(jq -r .action reports/promotion.json)" >> "$GITHUB_OUTPUT"
+          [ "$rc" -ne 1 ]
+
+  emergency-approval:
+    needs: decision
+    runs-on: ubuntu-latest
+    environment: emergency-approval    # on-call lead + security (approval-matrix emergency_hotfix)
+    steps:
+      - run: echo "Emergency hotfix approved"
+
+  deploy-prod:
+    needs: [image, emergency-approval]
+    uses: ./.github/workflows/reusable-deployment.yml
+    permissions:
+      contents: write
+      id-token: write
+    with:
+      environment: prod
+      image: ${{ needs.image.outputs.image }}
+      digest: ${{ needs.image.outputs.digest }}
+
+  back-merge:
+    needs: deploy-prod
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for target in main qa dev predev; do
+            if git ls-remote --exit-code --heads origin "$target" >/dev/null; then
+              gh pr create --base "$target" --head "$GITHUB_REF_NAME" --title "fix(hotfix): back-merge $GITHUB_REF_NAME into $target" \
+                --body "Hotfix deployed to production; back-merge so the fix is not lost." || echo "PR into $target exists"
+            fi
+          done
+
+  alert:
+    needs: [tests, image, security, decision, deploy-prod]
+    if: failure()
+    uses: ./.github/workflows/reusable-notifications.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      card: security-alert
+      summary: "Hotfix ${{ github.ref_name }} failed or was blocked"

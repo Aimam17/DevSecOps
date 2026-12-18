@@ -1,0 +1,4 @@
+# Promoted by CI through a merge request: the same signed digest moves dev -> qa -> prod (never rebuilt).
+environment: dev
+image:
+  digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"

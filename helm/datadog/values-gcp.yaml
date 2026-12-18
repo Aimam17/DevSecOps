@@ -1,0 +1,4 @@
+# Datadog agent overrides for gcp clusters (base values: monitoring/datadog/agents/kubernetes-values.yaml)
+datadog:
+  tags: ["cloud:gcp"]
+providers: { gke: { autopilot: false } }

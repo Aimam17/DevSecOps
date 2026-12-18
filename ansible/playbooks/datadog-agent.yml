@@ -1,0 +1,6 @@
+---
+- name: Install and configure the Datadog agent
+  hosts: all
+  become: true
+  roles:
+    - datadog

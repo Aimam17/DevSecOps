@@ -1,0 +1,20 @@
+---
+- name: Refuse to run without an API key from Vault
+  ansible.builtin.assert:
+    that: datadog_api_key | length > 0
+    fail_msg: "datadog_api_key is empty: check the Vault lookup (kv/platform/datadog)"
+    quiet: true
+
+- name: Install the Datadog agent via the official collection role
+  ansible.builtin.include_role:
+    name: datadog.dd.agent
+  vars:
+    datadog_site: "{{ datadog_site }}"
+    datadog_config:
+      env: "{{ datadog_env }}"
+      tags: ["managed-by:ansible", "env:{{ datadog_env }}"]
+      logs_enabled: true
+      process_config:
+        process_collection:
+          enabled: true
+  no_log: true

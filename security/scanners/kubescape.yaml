@@ -1,0 +1,5 @@
+# kubescape scan framework nsa,mitre,cis-v1.23-t1.0.1 kubernetes/ --controls-config security/scanners/kubescape.yaml
+# Compliance threshold for the posture report (informational; Kyverno enforces at admission).
+complianceThreshold: 80
+severityThreshold: high
+excludeNamespaces: [kube-system, kube-public]

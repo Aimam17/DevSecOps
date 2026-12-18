@@ -1,0 +1,11 @@
+---
+- name: Configure hardened CI runners
+  hosts: role_ci_runner
+  become: true
+  vars:
+    gitlab_runner_token: "{{ lookup('community.hashi_vault.vault_kv2_get', 'platform/ansible/gitlab-runner', engine_mount_point='kv').secret.token }}"
+  roles:
+    - cis-hardening
+    - ssh-hardening
+    - docker
+    - gitlab-runner

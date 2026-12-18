@@ -1,0 +1,54 @@
+# Security policy project content (linked by governance/gitlab/security-policies.tf).
+# scan_execution_policy: scans cannot be removed from pipelines by editing .gitlab-ci.yml.
+# approval_policy: the diagram's "Dev Security Scan Policy" and "Master Security Scan Policy" approvals.
+scan_execution_policy:
+  - name: Mandatory scans on every branch
+    description: Secret detection, SAST, dependency and container scanning run on every pipeline
+    enabled: true
+    rules:
+      - type: pipeline
+        branch_type: all
+    actions:
+      - scan: secret_detection
+      - scan: sast
+      - scan: dependency_scanning
+      - scan: container_scanning
+
+approval_policy:
+  - name: Dev Security Scan Policy
+    description: New critical findings on predev -> dev need a dev-lead approval (diagram, Dev-Lead Approval)
+    enabled: true
+    rules:
+      - type: scan_finding
+        branches: [dev]
+        scanners: [sast, secret_detection, dependency_scanning, container_scanning]
+        vulnerabilities_allowed: 0
+        severity_levels: [critical]
+        vulnerability_states: [new_needs_triage, new_dismissed]
+    actions:
+      - type: require_approval
+        approvals_required: 1
+        group_approvers: [platform/dev-leads]
+  - name: Master Security Scan Policy
+    description: New critical findings into main need Leadership and Security approvals (two different people)
+    enabled: true
+    rules:
+      - type: scan_finding
+        branches: [main, master]
+        scanners: [sast, secret_detection, dependency_scanning, container_scanning]
+        vulnerabilities_allowed: 0
+        severity_levels: [critical, high]
+        vulnerability_states: [new_needs_triage, new_dismissed, detected, confirmed]
+    actions:
+      - type: require_approval
+        approvals_required: 1
+        group_approvers: [platform/leadership]
+      - type: require_approval
+        approvals_required: 1
+        group_approvers: [platform/security]
+    approval_settings:
+      block_branch_modification: true
+      prevent_approval_by_author: true
+      prevent_approval_by_commit_author: true
+      remove_approvals_with_new_commit: true
+      require_password_to_approve: true

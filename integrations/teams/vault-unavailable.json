@@ -1,0 +1,44 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "size": "Large",
+      "weight": "Bolder",
+      "text": "Vault unavailable \u2014 pipelines failing closed",
+      "color": "Attention",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "${summary}",
+      "wrap": true
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        {
+          "title": "Environment",
+          "value": "${environment}"
+        },
+        {
+          "title": "Vault Addr",
+          "value": "${vault_addr}"
+        },
+        {
+          "title": "Since",
+          "value": "${since}"
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.OpenUrl",
+      "title": "Open pipeline",
+      "url": "${pipeline_url}"
+    }
+  ]
+}

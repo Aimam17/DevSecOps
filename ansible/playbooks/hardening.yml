@@ -1,0 +1,9 @@
+---
+- name: Apply CIS-aligned hardening
+  hosts: all
+  become: true
+  roles:
+    - cis-hardening
+    - ssh-hardening
+    - firewall
+    - auditd

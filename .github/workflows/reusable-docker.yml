@@ -1,0 +1,100 @@
+# Build -> push to GHCR -> Trivy image scan -> SBOM (Syft, SPDX) -> keyless Cosign signature + SBOM attestation.
+name: reusable-docker
+on:
+  workflow_call:
+    inputs:
+      push:
+        description: Push and sign (false for pull requests)
+        type: boolean
+        default: true
+    outputs:
+      image:
+        description: Image repository
+        value: ${{ jobs.build.outputs.image }}
+      digest:
+        description: sha256 digest of the pushed image
+        value: ${{ jobs.build.outputs.digest }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write     # keyless signing (Sigstore Fulcio) bound to this workflow identity
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: meta
+        run: echo "image=ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')/sample-api" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - if: inputs.push
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: applications/sample-api
+          file: docker/applications/Dockerfile
+          push: ${{ inputs.push }}
+          load: ${{ !inputs.push }}
+          tags: ${{ steps.meta.outputs.image }}:${{ github.sha }}
+          build-args: APP_VERSION=${{ github.sha }}
+          provenance: mode=max
+          sbom: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test the image
+        if: "!inputs.push"
+        env:
+          REF: ${{ steps.meta.outputs.image }}:${{ github.sha }}
+        run: |
+          docker run -d --name app -p 8080:8080 --read-only --tmpfs /tmp --cap-drop ALL "$REF"
+          for _ in $(seq 1 30); do curl -fsS localhost:8080/healthz && break; sleep 1; done
+          curl -fsS localhost:8080/healthz || { docker logs app; exit 1; }
+      - name: API contract tests (Newman) against the built image
+        if: "!inputs.push"
+        run: npx --yes newman@6 run tests/integration/api/sample-api.postman_collection.json --env-var baseUrl=http://localhost:8080
+      - name: Image scan (Trivy)
+        env:
+          REF: ${{ inputs.push && format('{0}@{1}', steps.meta.outputs.image, steps.build.outputs.digest) || format('{0}:{1}', steps.meta.outputs.image, github.sha) }}
+        run: |
+          scripts/ci/install-tools.sh trivy
+          trivy image --config security/scanners/trivy.yaml --output trivy-image.json "$REF"
+          jq '[.Results[]?.Vulnerabilities[]?] | group_by(.Severity) | map({(.[0].Severity): length}) | add // {}' trivy-image.json
+      - uses: anchore/sbom-action@v0
+        if: inputs.push
+        with:
+          image: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: false
+      - uses: sigstore/cosign-installer@v3
+        if: inputs.push
+      - name: Sign and attest (keyless)
+        if: inputs.push
+        env:
+          REF: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
+        run: |
+          cosign sign --yes "$REF"
+          cosign attest --yes --type spdxjson --predicate sbom.spdx.json "$REF"
+          cosign verify "$REF" \
+            --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/.github/workflows/" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          echo "signed and verified $REF" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: image-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            trivy-image.json
+            sbom.spdx.json
+          if-no-files-found: ignore

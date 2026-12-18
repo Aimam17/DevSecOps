@@ -1,0 +1,27 @@
+# Code owners review changes in their area (required on main and qa by governance rulesets/approval rules).
+# Teams map to the roles in governance/policies/approval-matrix.yaml. In a personal repository these resolve
+# to the owner; in an organization replace @Aimam17 with the @org/team handles below.
+#   platform-engineering  -> @org/platform-engineering
+#   security              -> @org/security
+#   release-managers      -> @org/release-managers
+
+*                                   @Aimam17
+
+# Pipeline logic and the diagram it implements
+/scripts/pipeline_kit/              @Aimam17
+/.gitlab/                           @Aimam17
+/.github/workflows/                 @Aimam17
+/docs/diagrams/                     @Aimam17
+
+# Security-sensitive: policies, exceptions, scanners, Vault, admission control
+/security/                          @Aimam17
+/governance/                        @Aimam17
+/vault/                             @Aimam17
+/kubernetes/security/               @Aimam17
+/docker/policies/                   @Aimam17
+
+# Infrastructure
+/terraform/                         @Aimam17
+/ansible/                           @Aimam17
+/argocd/                            @Aimam17
+/helm/                              @Aimam17

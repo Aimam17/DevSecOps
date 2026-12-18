@@ -1,0 +1,83 @@
+# Dev Branch: Security Scans -> Report -> (critical) Critical Alert / Fix / Hotfix; otherwise build, sign,
+# deploy dev and Auto Deploy -> QA (opens the dev -> qa merge request set to merge when its pipeline passes).
+variables:
+  DEPLOY_ENV: dev
+
+unit-tests:
+  extends: .unit-tests
+gitleaks:
+  extends: .gitleaks
+semgrep:
+  extends: .semgrep
+trivy-fs:
+  extends: .trivy-fs
+checkov:
+  extends: .checkov
+
+build-image:
+  extends: .docker-build
+  needs: [unit-tests]
+trivy-image:
+  extends: .trivy-image
+  needs: [build-image]
+sbom-and-sign:
+  extends: .sbom-and-sign
+  needs: [build-image, trivy-image]
+
+dev-security-scan:
+  extends: .security-gate
+  needs: [gitleaks, semgrep, trivy-fs, checkov, trivy-image]
+  variables:
+    GATE_BRANCH: dev
+    BASELINE_REF: dev
+  script:
+    - !reference [.security-gate, script]
+    - scripts/ci/promote.sh dev --gate reports/gate.json
+
+plan-dev:
+  extends: .terraform-plan
+  parallel:
+    matrix:
+      - TF_ROOT: [terraform/environments/aws/dev, terraform/environments/azure/dev, terraform/environments/gcp/dev]
+  rules:
+    - changes: ["terraform/**/*"]
+
+apply-dev:
+  extends: .terraform-apply
+  needs: [plan-dev, dev-security-scan]
+  parallel:
+    matrix:
+      - TF_ROOT: [terraform/environments/aws/dev, terraform/environments/azure/dev, terraform/environments/gcp/dev]
+  rules:
+    - changes: ["terraform/**/*"]
+
+deploy-dev:
+  extends: .kubernetes-deploy
+  needs: [build-image, sbom-and-sign, dev-security-scan]
+
+record-baseline:
+  extends: .record-baseline
+  needs: [dev-security-scan]
+
+auto-deploy-to-qa:
+  extends: .python
+  stage: release
+  needs: [deploy-dev, dev-security-scan]
+  script:
+    - pip install -q pyyaml
+    - scripts/ci/promote.sh dev-to-qa --gate reports/gate.json --pipeline-ok true
+    - |
+      curl -fsS -X POST -H "PRIVATE-TOKEN: $GITLAB_API_TOKEN" "$CI_API_V4_URL/projects/$CI_PROJECT_ID/merge_requests" \
+        --data-urlencode "source_branch=dev" --data-urlencode "target_branch=qa" \
+        --data-urlencode "title=chore(release): promote dev to qa ($CI_COMMIT_SHORT_SHA)" \
+        --data-urlencode "remove_source_branch=false" -o mr.json || true
+      iid=$(jq -r '.iid // empty' mr.json)
+      [ -n "$iid" ] && curl -fsS -X PUT -H "PRIVATE-TOKEN: $GITLAB_API_TOKEN" \
+        "$CI_API_V4_URL/projects/$CI_PROJECT_ID/merge_requests/$iid/merge?auto_merge=true" >/dev/null || echo "MR already open or not mergeable yet"
+
+dev-critical-alert:
+  extends: .notify
+  when: on_failure
+  variables:
+    CARD: security-alert
+    SUMMARY: "Dev: security scans or pipeline failed: fix vulnerabilities or raise a hotfix"

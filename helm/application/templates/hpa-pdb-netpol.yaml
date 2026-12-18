@@ -1,0 +1,47 @@
+{{- if .Values.autoscaling.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "app.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    {{- if eq .Values.strategy "rolling" }}
+    { apiVersion: apps/v1, kind: Deployment, name: {{ .Values.name }} }
+    {{- else }}
+    { apiVersion: argoproj.io/v1alpha1, kind: Rollout, name: {{ .Values.name }} }
+    {{- end }}
+  minReplicas: {{ .Values.autoscaling.min }}
+  maxReplicas: {{ .Values.autoscaling.max }}
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: {{ .Values.autoscaling.cpu }} } }
+---
+{{- end }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "app.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.pdb.minAvailable }}
+  selector: { matchLabels: { app: {{ .Values.name }} } }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "app.labels" . | nindent 4 }}
+spec:
+  podSelector: { matchLabels: { app: {{ .Values.name }} } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress } } }]
+      ports: [{ protocol: TCP, port: {{ .Values.port }} }]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } } }]
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: vault } } }]
+      ports: [{ protocol: TCP, port: 8200 }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: datadog } } }]
+      ports: [{ protocol: TCP, port: 8126 }, { protocol: UDP, port: 8125 }]

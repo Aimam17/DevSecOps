@@ -1,0 +1,4 @@
+# Datadog agent overrides for aws clusters (base values: monitoring/datadog/agents/kubernetes-values.yaml)
+datadog:
+  tags: ["cloud:aws"]
+providers: { eks: { ec2: { useHostnameFromFile: true } } }

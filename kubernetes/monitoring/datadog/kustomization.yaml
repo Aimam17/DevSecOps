@@ -1,0 +1,18 @@
+# Kustomize component: Datadog unified service tagging + APM wiring for any workload.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: { kind: Deployment }
+    patch: |-
+      - op: add
+        path: /spec/template/metadata/labels/admission.datadoghq.com~1enabled
+        value: "true"
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: DD_ENV, valueFrom: { fieldRef: { fieldPath: "metadata.labels['tags.datadoghq.com/env']" } } }
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: DD_SERVICE, valueFrom: { fieldRef: { fieldPath: "metadata.labels['tags.datadoghq.com/service']" } } }
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: DD_LOGS_INJECTION, value: "true" }

@@ -1,0 +1,15 @@
+# Teams webhook and Jira credentials are read from Vault inside scripts/ci/notify.sh and integrations/jira.
+.notify:
+  extends: [.python, .vault-auth]
+  stage: notify
+  script:
+    - pip install -q pyyaml
+    - scripts/ci/notify.sh "$CARD" "branch=$CI_COMMIT_BRANCH" "pipeline_url=$CI_PIPELINE_URL" "project=$CI_PROJECT_PATH" "summary=$SUMMARY"
+
+.jira-tickets:
+  extends: [.python, .vault-auth]
+  stage: notify
+  script:
+    - pip install -q pyyaml
+    - source scripts/ci/load-integration-secrets.sh
+    - python integrations/jira/create-ticket.py --findings reports/tickets.json --branch "$CI_COMMIT_BRANCH" --owner "$GITLAB_USER_LOGIN"

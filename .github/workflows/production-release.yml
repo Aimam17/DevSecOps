@@ -1,0 +1,127 @@
+# main / release tags: Master Security Scan Policy -> (New Critical -> Leadership + Security Approvals) -> Merge ->
+# Bulk Deploy to AWS, Azure and GCP (prod environment reviewers) -> Release status, or Release Failed -> Release Alert.
+name: production-release
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  image:
+    uses: ./.github/workflows/reusable-docker.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    with:
+      push: true
+
+  master-security-scan-policy:
+    needs: image
+    uses: ./.github/workflows/reusable-security.yml
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      framework-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      branch-class: main
+      image: ${{ needs.image.outputs.image }}@${{ needs.image.outputs.digest }}
+
+  decision:
+    needs: master-security-scan-policy
+    runs-on: ubuntu-latest
+    outputs:
+      action: ${{ steps.p.outputs.action }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q pyyaml
+      - uses: actions/download-artifact@v4
+        with:
+          name: gate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports
+      - id: p
+        env:
+          PYTHONPATH: scripts
+        run: |
+          set +e; scripts/ci/promote.sh release --gate reports/gate.json; rc=$?; set -e
+          echo "action=$(jq -r .action reports/promotion.json)" >> "$GITHUB_OUTPUT"
+          [ "$rc" -ne 1 ]
+
+  leadership-security-approval:
+    needs: decision
+    if: needs.decision.outputs.action == 'await_approval'
+    runs-on: ubuntu-latest
+    environment: security-approval     # required reviewers: leadership + security (two different people)
+    steps:
+      - run: echo "Release exception approved by the security-approval environment reviewers"
+
+  bulk-deploy:
+    needs: [image, decision, leadership-security-approval]
+    if: always() && needs.decision.result == 'success' && (needs.leadership-security-approval.result == 'success' || needs.leadership-security-approval.result == 'skipped')
+    # One signed digest, then AWS, Azure and GCP are synced one after another; a failure halts the rest.
+    uses: ./.github/workflows/reusable-deployment.yml
+    permissions:
+      contents: write
+      id-token: write
+    with:
+      environment: prod
+      image: ${{ needs.image.outputs.image }}
+      digest: ${{ needs.image.outputs.digest }}
+
+  release-status:
+    needs: [image, bulk-deploy]
+    if: always() && needs.bulk-deploy.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q pyyaml
+      - uses: actions/download-artifact@v4
+        with:
+          name: gate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports
+      - name: Release status (Release Failed -> Release Alert)
+        env:
+          DEPLOY_OK: ${{ needs.bulk-deploy.result == 'success' }}
+          PYTHONPATH: scripts
+        run: scripts/ci/promote.sh release --gate reports/gate.json --approved true --deploy-ok "$DEPLOY_OK"
+      - name: Publish GitHub release for tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ needs.image.outputs.image }}@${{ needs.image.outputs.digest }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --generate-notes \
+            --notes "Signed image: \`$REF\` (SBOM attested, verify with cosign verify)."
+
+  terraform-prod:
+    needs: decision
+    if: needs.decision.result == 'success'
+    strategy:
+      matrix:
+        cloud: [aws, azure, gcp]
+    uses: ./.github/workflows/reusable-terraform.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      root: terraform/environments/${{ matrix.cloud }}/prod
+      cloud: ${{ matrix.cloud }}
+      environment: prod
+      apply: true

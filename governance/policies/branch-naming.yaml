@@ -1,0 +1,10 @@
+# Branch naming (framework section 05). Checked by pre-commit, CI and push rules.
+version: 1
+protected: [main, master, qa, dev, predev]
+patterns:
+  feature:  '^feature/[A-Z][A-Z0-9]+-\d+-[a-z0-9][a-z0-9-]*$'    # feature/PROJ-123-add-vault-integration
+  bugfix:   '^bugfix/[A-Z][A-Z0-9]+-\d+-[a-z0-9][a-z0-9-]*$'     # bugfix/PROJ-124-fix-pipeline
+  security: '^security/[A-Z][A-Z0-9]+-\d+-[a-z0-9][a-z0-9-]*$'   # security/PROJ-125-remediate-cve
+  release:  '^release/v\d+\.\d+\.\d+$'                            # release/v1.2.0
+  hotfix:   '^hotfix/[A-Z][A-Z0-9]+-\d+-[a-z0-9][a-z0-9-]*$'     # hotfix/PROJ-126-production-fix
+  renovate: '^(renovate|dependabot)/.+$'                          # dependency bots

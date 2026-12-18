@@ -1,0 +1,13 @@
+## Managed by Ansible (auditd). CIS 4.1.x selection.
+-w /etc/passwd -p wa -k identity
+-w /etc/group -p wa -k identity
+-w /etc/shadow -p wa -k identity
+-w /etc/sudoers -p wa -k scope
+-w /etc/sudoers.d/ -p wa -k scope
+-w /etc/ssh/sshd_config -p wa -k sshd
+-w /var/log/sudo.log -p wa -k actions
+-a always,exit -F arch=b64 -S adjtimex,settimeofday,clock_settime -k time-change
+-a always,exit -F arch=b64 -S sethostname,setdomainname -k system-locale
+-a always,exit -F arch=b64 -S init_module,delete_module -k modules
+-a always,exit -F arch=b64 -C euid!=uid -F euid=0 -S execve -k privileged
+-e 2

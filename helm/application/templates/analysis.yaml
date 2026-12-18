@@ -1,0 +1,25 @@
+{{- if ne .Values.strategy "rolling" }}
+# Abort the rollout automatically when Datadog shows the new version failing (framework section 16).
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: datadog-error-rate
+  labels: {{- include "app.labels" . | nindent 4 }}
+spec:
+  args:
+    - name: service
+      value: {{ .Values.name }}
+    - name: env
+      value: {{ .Values.environment }}
+  metrics:
+    - name: error-rate
+      interval: 1m
+      count: 5
+      failureLimit: 1
+      successCondition: default(result, 0) < {{ .Values.analysis.maxErrorRate }}
+      provider:
+        datadog:
+          apiVersion: v2
+          interval: 5m
+          query: {{ .Values.analysis.datadogQuery | quote }}
+{{- end }}

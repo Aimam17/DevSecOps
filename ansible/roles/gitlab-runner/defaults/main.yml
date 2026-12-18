@@ -1,0 +1,6 @@
+---
+gitlab_runner_url: https://gitlab.com
+gitlab_runner_tags: [hardened, linux]
+gitlab_runner_concurrent: 4
+# Runner authentication token comes from Vault (kv/platform/ansible/gitlab-runner), never inventory.
+gitlab_runner_token: ""

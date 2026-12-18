@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+spec:
+  description: Cluster platform services (policy, secrets, monitoring, delivery, backup, runtime security)
+  sourceRepos:
+    - https://github.com/Aimam17/DevSecOps.git
+    - https://kyverno.github.io/kyverno
+    - https://argoproj.github.io/argo-helm
+    - https://helm.releases.hashicorp.com
+    - https://helm.datadoghq.com
+    - https://vmware-tanzu.github.io/helm-charts
+    - https://falcosecurity.github.io/charts
+  destinations:
+    - { server: "*", namespace: "*" }
+  clusterResourceWhitelist:
+    - { group: "*", kind: "*" }
+  orphanedResources: { warn: true }

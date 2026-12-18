@@ -1,0 +1,19 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Read sshd effective configuration
+      ansible.builtin.command: sshd -T
+      register: sshd
+      changed_when: false
+
+    - name: Root login and passwords are disabled
+      ansible.builtin.assert:
+        that:
+          - "'permitrootlogin no' in sshd.stdout"
+          - "'passwordauthentication no' in sshd.stdout"
+
+    - name: Core dumps are restricted
+      ansible.builtin.command: grep -q "hard core 0" /etc/security/limits.d/60-cis-core.conf
+      changed_when: false

@@ -1,0 +1,19 @@
+{
+ "check_type": "terraform",
+ "results": {
+  "failed_checks": [
+   {
+    "check_id": "CKV_AWS_18",
+    "check_name": "Ensure the S3 bucket has access logging enabled",
+    "resource": "aws_s3_bucket.logs",
+    "file_path": "/terraform/modules/aws/s3/main.tf",
+    "file_line_range": [
+     1,
+     10
+    ],
+    "severity": "MEDIUM",
+    "guideline": "https://docs.prismacloud.io/"
+   }
+  ]
+ }
+}

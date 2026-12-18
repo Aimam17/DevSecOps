@@ -1,0 +1,24 @@
+# Application teams deploy only namespaced resources into app namespaces, from this repo only.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: applications
+  namespace: argocd
+spec:
+  description: Onboarded services
+  sourceRepos: [https://github.com/Aimam17/DevSecOps.git]
+  destinations:
+    - { server: "*", namespace: "sample-api" }
+    - { server: "*", namespace: "apps" }
+  clusterResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - { group: "", kind: ResourceQuota }
+    - { group: "", kind: LimitRange }
+    - { group: rbac.authorization.k8s.io, kind: "*" }
+  syncWindows:
+    # Production changes only in business hours unless an emergency approver opens a manual window.
+    - kind: allow
+      schedule: "0 13 * * 1-5"
+      duration: 9h
+      clusters: ["*-prod"]
+      manualSync: true

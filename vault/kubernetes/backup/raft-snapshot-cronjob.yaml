@@ -1,0 +1,52 @@
+# Hourly Vault Raft snapshot (docs/runbooks/vault-outage.md). Authenticates with Kubernetes auth (role
+# "snapshot", policy: read sys/storage/raft/snapshot) and writes to a volume that Velero backs up to the KMS bucket.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vault-raft-snapshot
+  namespace: vault
+spec:
+  schedule: "17 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          serviceAccountName: vault-snapshot
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 100
+            fsGroup: 1000
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: snapshot
+              image: hashicorp/vault:1.18.3
+              command: ["/bin/sh", "-ec"]
+              args:
+                - |
+                  export VAULT_TOKEN=$(vault write -field=token auth/kubernetes/login role=snapshot \
+                    jwt=@/var/run/secrets/kubernetes.io/serviceaccount/token)
+                  vault operator raft snapshot save /snapshots/vault-$(date +%Y%m%d%H%M).snap
+                  find /snapshots -name 'vault-*.snap' -mtime +7 -delete
+              env:
+                - { name: VAULT_ADDR, value: "https://vault.vault.svc:8200" }
+                - { name: VAULT_CACERT, value: /vault/tls/ca.crt }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { cpu: 200m, memory: 128Mi }
+              volumeMounts:
+                - { name: snapshots, mountPath: /snapshots }
+                - { name: tls, mountPath: /vault/tls, readOnly: true }
+          volumes:
+            - name: snapshots
+              persistentVolumeClaim: { claimName: vault-snapshots }
+            - name: tls
+              secret: { secretName: vault-tls }

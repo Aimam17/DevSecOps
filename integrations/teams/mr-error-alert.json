@@ -1,0 +1,48 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "size": "Large",
+      "weight": "Bolder",
+      "text": "Merge request creation failed",
+      "color": "Warning",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "${summary}",
+      "wrap": true
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        {
+          "title": "Repository",
+          "value": "${repository}"
+        },
+        {
+          "title": "Source Branch",
+          "value": "${source_branch}"
+        },
+        {
+          "title": "Target Branch",
+          "value": "${target_branch}"
+        },
+        {
+          "title": "Error",
+          "value": "${error}"
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.OpenUrl",
+      "title": "Open pipeline",
+      "url": "${pipeline_url}"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+# Dynamic inventory: instances tagged managed-by=terraform + role. Needs amazon.aws.
+plugin: amazon.aws.aws_ec2
+regions: [us-east-1]
+filters:
+  tag:managed-by: terraform
+  instance-state-name: running
+keyed_groups:
+  - key: tags.role
+    prefix: role
+  - key: tags.environment
+    prefix: env
+hostnames: [private-ip-address]
+compose:
+  ansible_host: private_ip_address

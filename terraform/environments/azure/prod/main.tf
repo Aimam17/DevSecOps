@@ -43,6 +43,12 @@ resource "azurerm_key_vault" "this" {
   purge_protection_enabled   = true
   soft_delete_retention_days = 90
   tags                       = module.governance.tags
+
+  network_acls {
+    default_action = "Deny"
+    bypass         = "AzureServices"
+    ip_rules       = var.runner_ip_ranges
+  }
 }
 
 resource "azurerm_key_vault_key" "etcd" {

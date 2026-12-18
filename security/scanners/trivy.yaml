@@ -2,7 +2,8 @@
 severity: [UNKNOWN, LOW, MEDIUM, HIGH, CRITICAL]   # report everything; the gate decides what blocks
 scan:
   scanners: [vuln, misconfig, secret, license]
-  skip-dirs: [security/test-fixtures, .git, node_modules]
+  # Deliberately insecure inputs used to prove the controls work (gate fixtures, Kyverno negative tests).
+  skip-dirs: [security/test-fixtures, kubernetes/security/kyverno/tests, tests, .git, node_modules]
 vulnerability:
   ignore-unfixed: false
   vex: []

@@ -28,6 +28,11 @@ branches:
     block_on: [secret]
     block_severity: critical
 
+# Vulnerabilities with no released fix cannot be remediated by a code change. They are counted, ticketed at
+# ticket_severity and re-evaluated on every scan (they block as soon as a fix ships), but they do not block.
+# Set to true to block on them anyway (for example for regulated releases); then use exceptions.
+block_unfixed_vulnerabilities: false
+
 # Categories whose findings may never be waived by a routine exception.
 non_exceptionable: [secret]
 

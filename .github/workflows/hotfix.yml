@@ -69,10 +69,18 @@ jobs:
 
   emergency-approval:
     needs: decision
+    if: needs.decision.outputs.action != 'block'
     runs-on: ubuntu-latest
     environment: emergency-approval    # on-call lead + security (approval-matrix emergency_hotfix)
+    permissions:
+      contents: read
+      actions: read
     steps:
-      - run: echo "Emergency hotfix approved"
+      - uses: actions/checkout@v4
+      - name: Verify emergency approval (fails closed without reviewers)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/github-env-approvals.sh emergency-approval 1
 
   deploy-prod:
     needs: [image, emergency-approval]

@@ -61,3 +61,15 @@ def test_default_deny_network_policy_exists():
 def test_kyverno_signature_policy_enforces():
     text = (ROOT / "kubernetes/security/kyverno/verify-image-signatures.yaml").read_text()
     assert "verifyImages" in text and "Enforce" in text
+
+
+def test_no_role_can_read_secrets_through_wildcards():
+    """RBAC is additive: a '*' resource in the core group silently includes secrets."""
+    for f, doc in manifests():
+        if doc["kind"] not in {"Role", "ClusterRole"}:
+            continue
+        for rule in doc.get("rules", []):
+            if "" in rule.get("apiGroups", []) and rule.get("verbs"):
+                assert "*" not in rule.get("resources", []), f"{f}: {doc['metadata']['name']} wildcards the core group"
+                if doc["metadata"]["name"] != "break-glass-operator":
+                    assert "secrets" not in rule.get("resources", []), f"{f}: {doc['metadata']['name']} can read secrets"

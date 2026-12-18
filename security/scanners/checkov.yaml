@@ -5,7 +5,7 @@ output: [cli, json]
 quiet: true
 compact: true
 download-external-modules: false
-skip-path: [security/test-fixtures, tests]
+skip-path: [security/test-fixtures, tests, kubernetes/security/kyverno/tests]
 # Each skip needs a reason; anything broader goes through governance/policies/vulnerability-exceptions.yaml.
 skip-check:
   - CKV_TF_1      # module sources are local paths in this repo, not registry refs needing commit hashes

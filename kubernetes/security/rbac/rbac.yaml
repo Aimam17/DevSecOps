@@ -4,12 +4,30 @@ kind: ClusterRole
 metadata:
   name: platform-readonly
 rules:
-  - apiGroups: ["", "apps", "batch", "networking.k8s.io", "autoscaling", "policy", "argoproj.io"]
-    resources: ["*"]
-    verbs: ["get", "list", "watch"]
+  # Resources are listed explicitly: RBAC is additive, so a wildcard on the core group would also grant read
+  # access to Secrets (secrets come from Vault and are never readable by humans through the API).
   - apiGroups: [""]
-    resources: ["secrets"]
-    verbs: []          # explicitly nothing: secrets come from Vault
+    resources: [pods, pods/log, services, endpoints, configmaps, events, namespaces, nodes, persistentvolumeclaims,
+                serviceaccounts, resourcequotas, limitranges]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: [deployments, replicasets, statefulsets, daemonsets]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: [jobs, cronjobs]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: [ingresses, networkpolicies]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: [horizontalpodautoscalers]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["policy"]
+    resources: [poddisruptionbudgets]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["argoproj.io"]
+    resources: [rollouts, analysisruns, analysistemplates, applications]
+    verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

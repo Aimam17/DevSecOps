@@ -17,3 +17,13 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+variable "allowed_ip_ranges" {
+  description = "Public egress IPs (e.g. CI runners) allowed through the storage firewall"
+  type        = list(string)
+  default     = []
+}
+variable "allowed_subnet_ids" {
+  description = "Subnets with a Microsoft.Storage service endpoint allowed through the storage firewall"
+  type        = list(string)
+  default     = []
+}

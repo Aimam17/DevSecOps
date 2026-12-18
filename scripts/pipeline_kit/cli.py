@@ -26,8 +26,12 @@ def _summary_md(res: dict) -> str:
              f"critical {c['critical']} · high {c['high']} · medium {c['medium']} · low {c['low']}", ""]
     for f in res["blocking"][:25]:
         lines.append(f"- **{f['severity']}** {f['rule_id']} ({f['tool']}) {f['component']} `{f['location']}`")
+    if len(res["blocking"]) > 25:
+        lines.append(f"- … and {len(res['blocking']) - 25} more (see gate.json)")
     for e in res["excepted"]:
         lines.append(f"- excepted: {e['finding']} under {e['exception']}")
+    if res.get("unfixed_tracked"):
+        lines.append(f"- {res['unfixed_tracked']} vulnerabilities without an upstream fix are tracked, not blocking")
     return "\n".join(lines) + "\n"
 
 

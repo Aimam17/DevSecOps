@@ -206,3 +206,16 @@ def test_classify_maps_transitions_to_policy_and_stage():
     assert classify("predev", "feature/PROJ-1-x") == ("feature", "predev")
     assert classify("", "main") == ("main", "main")
     assert classify("", "feature/PROJ-1-x") == ("feature", "predev")
+
+
+def test_unfixed_vulnerabilities_are_tracked_not_blocking():
+    from pipeline_kit.findings import Finding
+    from pipeline_kit.gate import evaluate, load_policy
+
+    unfixed = Finding("trivy", "CVE-2099-7777", "high", "no fix", component="libfoo@1", location="img")
+    fixable = Finding("trivy", "CVE-2099-8888", "high", "fix", component="libbar@1", location="img", fix="1.2")
+    res = evaluate([unfixed, fixable], "main", exceptions=[])
+    assert [f.rule_id for f in res.blocking] == ["CVE-2099-8888"]
+    assert res.unfixed == [unfixed] and unfixed in res.to_ticket
+    strict = {**load_policy(), "block_unfixed_vulnerabilities": True}
+    assert len(evaluate([unfixed], "main", exceptions=[], policy=strict).blocking) == 1

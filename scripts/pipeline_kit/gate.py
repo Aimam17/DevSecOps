@@ -92,6 +92,7 @@ class GateResult:
     excepted: list[tuple[Finding, str]] = field(default_factory=list)
     counts: dict = field(default_factory=dict)
     reasons: list[str] = field(default_factory=list)
+    unfixed: list[Finding] = field(default_factory=list)
 
     @property
     def outcome(self) -> str:
@@ -102,7 +103,8 @@ class GateResult:
         return {"branch": self.branch, "outcome": self.outcome, "blocked": self.blocked, "counts": self.counts,
                 "reasons": self.reasons, "blocking": [f.as_dict() for f in self.blocking],
                 "tickets": [f.fingerprint for f in self.to_ticket],
-                "excepted": [{"finding": f.rule_id, "exception": eid} for f, eid in self.excepted]}
+                "excepted": [{"finding": f.rule_id, "exception": eid} for f, eid in self.excepted],
+                "unfixed_tracked": len(self.unfixed)}
 
 
 def evaluate(findings: list[Finding], branch: str, *, baseline: set[str] | None = None, project: str = "",
@@ -116,6 +118,7 @@ def evaluate(findings: list[Finding], branch: str, *, baseline: set[str] | None 
     ticket_threshold = rules.get("ticket_severity")
     new_only = cls in policy.get("new_only_branches", []) and baseline is not None
     non_exc = set(policy.get("non_exceptionable", []))
+    block_unfixed = policy.get("block_unfixed_vulnerabilities", True)
     res = GateResult(branch=branch, blocked=False, counts={s: 0 for s in SEVERITIES})
 
     for f in findings:
@@ -124,6 +127,9 @@ def evaluate(findings: list[Finding], branch: str, *, baseline: set[str] | None 
         exc = next((e for e in exceptions if e.covers(f, today, project)), None) if f.category not in non_exc else None
         by_category = f.category in rules.get("block_on", [])
         by_severity = threshold is not None and f.rank >= SEVERITIES.index(threshold) and (is_new or not new_only)
+        if f.category == "vulnerability" and not f.fix and not block_unfixed:
+            by_severity = False  # no upstream fix yet: tracked (ticket + counts), not blocking
+            res.unfixed.append(f)
         if (by_category or by_severity) and exc is None:
             res.blocking.append(f)
             if f.severity == "critical":

@@ -62,10 +62,10 @@ jobs:
           semgrep scan --config p/python --config _framework/security/scanners/semgrep.yml --sarif -o reports/semgrep.sarif --metrics off \
             --exclude _framework --exclude security/test-fixtures --exclude tests || true
       - name: SCA, IaC, licenses (Trivy fs)
-        run: trivy fs --config _framework/security/scanners/trivy.yaml --skip-dirs _framework --output reports/trivy-fs.json .
+        run: trivy fs --config _framework/security/scanners/trivy.yaml --skip-dirs _framework,security/test-fixtures,kubernetes/security/kyverno/tests,tests --output reports/trivy-fs.json .
       - name: IaC policy (Checkov)
         run: |
-          checkov -d . --skip-path _framework --skip-path security/test-fixtures --skip-path tests \
+          checkov -d . --skip-path _framework --skip-path security/test-fixtures --skip-path tests --skip-path kubernetes/security/kyverno/tests \
             --skip-check CKV_TF_1,CKV2_K8S_6 --download-external-modules false -o json --output-file-path reports/ --soft-fail --quiet >/dev/null || true
           if [ -f reports/results_json.json ]; then mv reports/results_json.json reports/checkov.json; fi
       - name: Container image (Trivy image)

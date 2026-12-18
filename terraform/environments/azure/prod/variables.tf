@@ -16,3 +16,8 @@ variable "admin_group_object_ids" {
   type    = list(string)
   default = []
 }
+variable "runner_ip_ranges" {
+  description = "CI runner egress IPs allowed to reach Key Vault (Terraform manages keys)"
+  type        = list(string)
+  default     = []
+}

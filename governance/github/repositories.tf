@@ -1,4 +1,7 @@
+# Public on purpose: this is an open reference framework. Suppression is reviewed via CODEOWNERS (/governance/).
+#trivy:ignore:AVD-GIT-0001
 resource "github_repository" "devsecops" {
+  # checkov:skip=CKV_GIT_1: public by design (open reference framework)
   name                        = var.repository
   description                 = "Enterprise multicloud DevSecOps framework: governed pipelines, IaC, policy as code"
   visibility                  = "public"

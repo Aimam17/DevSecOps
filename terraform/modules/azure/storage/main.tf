@@ -15,6 +15,14 @@ resource "azurerm_storage_account" "this" {
   default_to_oauth_authentication   = true
   tags                              = var.tags
 
+  # Default deny; trusted Azure services and listed runner egress IPs only (private endpoints for workloads).
+  network_rules {
+    default_action             = "Deny"
+    bypass                     = ["AzureServices", "Logging", "Metrics"]
+    ip_rules                   = var.allowed_ip_ranges
+    virtual_network_subnet_ids = var.allowed_subnet_ids
+  }
+
   blob_properties {
     versioning_enabled = true
     delete_retention_policy { days = 30 }

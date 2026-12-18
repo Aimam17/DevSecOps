@@ -63,8 +63,15 @@ jobs:
     if: needs.decision.outputs.action == 'await_approval'
     runs-on: ubuntu-latest
     environment: security-approval     # required reviewers: leadership + security (two different people)
+    permissions:
+      contents: read
+      actions: read
     steps:
-      - run: echo "Release exception approved by the security-approval environment reviewers"
+      - uses: actions/checkout@v4
+      - name: Verify leadership + security approved (two distinct people; fails closed without reviewers)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/github-env-approvals.sh security-approval 2
 
   bulk-deploy:
     needs: [image, decision, leadership-security-approval]

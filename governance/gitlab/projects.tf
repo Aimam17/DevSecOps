@@ -14,7 +14,6 @@ resource "gitlab_project" "devsecops" {
   ci_config_path                                   = ".gitlab-ci.yml"
   ci_forward_deployment_enabled                    = false
   shared_runners_enabled                           = false # hardened, self-hosted runners only
-  restrict_user_defined_variables                  = true
   ci_pipeline_variables_minimum_override_role      = "maintainer"
 }
 
@@ -24,5 +23,5 @@ resource "gitlab_project_level_mr_approvals" "devsecops" {
   disable_overriding_approvers_per_merge_request = true
   merge_requests_author_approval                 = false
   merge_requests_disable_committers_approval     = true
-  require_reauthentication_to_approve            = true
+  # Re-authentication on approval is enforced by the approval policy (.gitlab/policies/security-policy.yml).
 }

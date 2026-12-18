@@ -124,7 +124,7 @@ jobs:
           fi
           rc=$?; set -e
           echo "action=$(jq -r .action reports/promotion.json)" >> "$GITHUB_OUTPUT"
-          exit $([ $rc -eq 1 ] && echo 1 || echo 0)
+          if [ "$rc" -eq 1 ]; then exit 1; fi
       - name: Open the next promotion pull request
         if: steps.p.outputs.action == 'deploy' || steps.p.outputs.action == 'release'
         env:
@@ -138,7 +138,8 @@ jobs:
             --title "chore(release): promote $GITHUB_REF_NAME to $target" \
             --body "Automated promotion after a green $GITHUB_REF_NAME pipeline. Gate report: run $GITHUB_RUN_ID." \
           || {
-            gh pr list --base "$target" --head "$GITHUB_REF_NAME" --json number --jq 'length' | grep -q '^[1-9]' && echo "PR already open" && exit 0
+            open=$(gh pr list --base "$target" --head "$GITHUB_REF_NAME" --json number --jq 'length')
+            if [ "${open:-0}" -gt 0 ]; then echo "PR already open"; exit 0; fi
             scripts/ci/notify.sh mr-error-alert "summary=Could not open $GITHUB_REF_NAME -> $target PR" "branch=$GITHUB_REF_NAME"; exit 1; }
 
   failure-alert:

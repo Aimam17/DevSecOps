@@ -27,9 +27,9 @@ resource "google_iam_workload_identity_pool_provider" "gitlab" {
   workload_identity_pool_id          = google_iam_workload_identity_pool.ci.workload_identity_pool_id
   workload_identity_pool_provider_id = "gitlab"
   attribute_mapping = {
-    "google.subject"           = "assertion.sub"
-    "attribute.project_path"   = "assertion.project_path"
-    "attribute.ref_protected"  = "assertion.ref_protected"
+    "google.subject"          = "assertion.sub"
+    "attribute.project_path"  = "assertion.project_path"
+    "attribute.ref_protected" = "assertion.ref_protected"
   }
   attribute_condition = "assertion.project_path == '${var.gitlab_project_path}' && assertion.ref_protected == 'true'"
   oidc {

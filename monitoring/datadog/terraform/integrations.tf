@@ -39,12 +39,12 @@ resource "datadog_integration_aws_account" "this" {
 }
 
 resource "datadog_integration_azure" "this" {
-  count     = var.azure_tenant_id != "" ? 1 : 0
+  count       = var.azure_tenant_id != "" ? 1 : 0
   tenant_name = var.azure_tenant_id
   client_id   = var.azure_client_id
   # client_secret is read from TF_VAR_azure_client_secret (Vault), not stored here.
-  client_secret           = var.azure_client_secret
-  cspm_enabled            = true
+  client_secret               = var.azure_client_secret
+  cspm_enabled                = true
   resource_collection_enabled = true
 }
 
@@ -55,9 +55,9 @@ variable "azure_client_secret" {
 }
 
 resource "datadog_integration_gcp_sts" "this" {
-  count                            = var.gcp_service_account != "" ? 1 : 0
-  client_email                     = var.gcp_service_account
-  is_cspm_enabled                  = true
+  count                              = var.gcp_service_account != "" ? 1 : 0
+  client_email                       = var.gcp_service_account
+  is_cspm_enabled                    = true
   is_security_command_center_enabled = true
-  resource_collection_enabled      = true
+  resource_collection_enabled        = true
 }

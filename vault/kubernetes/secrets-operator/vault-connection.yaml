@@ -8,6 +8,7 @@ metadata:
 spec:
   address: https://vault.vault.svc:8200
   caCertSecretRef: vault-ca
+  skipTLSVerify: false
 ---
 apiVersion: secrets.hashicorp.com/v1beta1
 kind: VaultAuth

@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "enterprise-multicloud-devsecops"
 version = "1.0.0"
@@ -6,7 +10,14 @@ requires-python = ">=3.11"
 dependencies = ["pyyaml>=6.0"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5", "jsonschema>=4", "yamllint>=1.35"]
+dev = ["pytest>=8", "ruff>=0.5", "jsonschema>=4", "yamllint>=1.35", "httpx>=0.27"]
+
+[project.scripts]
+pipeline-kit = "pipeline_kit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["scripts"]
+include = ["pipeline_kit*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["scripts", "applications/sample-api"]

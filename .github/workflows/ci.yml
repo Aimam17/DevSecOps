@@ -102,10 +102,11 @@ jobs:
           kubeconform -strict -summary -ignore-missing-schemas kubernetes/security/rbac kubernetes/security/pod-security
       - name: Helm chart lints and renders for every cloud and environment
         run: |
-          helm lint helm/application -f helm/application/environments/prod.yaml --set image.digest=sha256:$(printf '0%.0s' {1..64})
+          digest="sha256:$(printf 'a%.0s' {1..64})"
+          helm lint helm/application -f helm/application/environments/prod.yaml --set "image.digest=$digest"
           for c in aws azure gcp; do for e in dev qa prod; do
             helm template sample-api helm/application -f "helm/application/values-$c.yaml" -f "helm/application/environments/$e.yaml" \
-              --set image.digest=sha256:$(printf 'a%.0s' {1..64}) \
+              --set "image.digest=$digest" \
               | kubeconform -strict -summary -ignore-missing-schemas \
                   -schema-location default \
                   -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
@@ -142,7 +143,7 @@ jobs:
           done
       - name: Unit tests (terraform test, mocked providers)
         run: |
-          for d in $(find terraform/modules -name '*.tftest.hcl' -exec dirname {} \; | xargs -n1 dirname | sort -u); do
+          for d in $(find terraform/modules -name '*.tftest.hcl' -printf '%h\n' | sed 's#/tests$##' | sort -u); do
             echo "== $d"; terraform -chdir="$d" test -no-color
           done
       - uses: terraform-linters/setup-tflint@v4

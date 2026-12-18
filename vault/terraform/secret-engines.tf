@@ -19,11 +19,11 @@ resource "vault_mount" "transit" {
 }
 
 resource "vault_transit_secret_backend_key" "release_signing" {
-  backend          = vault_mount.transit.path
-  name             = "release-signing"
-  type             = "ecdsa-p256"
-  deletion_allowed = false
-  exportable       = false
+  backend            = vault_mount.transit.path
+  name               = "release-signing"
+  type               = "ecdsa-p256"
+  deletion_allowed   = false
+  exportable         = false
   auto_rotate_period = 7776000
 }
 

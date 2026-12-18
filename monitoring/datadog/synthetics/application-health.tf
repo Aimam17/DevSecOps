@@ -54,7 +54,7 @@ resource "datadog_synthetics_test" "health" {
   }
 
   options_list {
-    tick_every = 60
+    tick_every           = 60
     min_failure_duration = 120
     retry {
       count    = 1

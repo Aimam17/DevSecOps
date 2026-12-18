@@ -37,7 +37,7 @@ resource "helm_release" "vault" {
   version          = var.chart_version
 
   values = [yamlencode({
-    global = { tlsDisable = false }
+    global   = { tlsDisable = false }
     injector = { enabled = true, replicas = 2 }
     server = {
       ha = {

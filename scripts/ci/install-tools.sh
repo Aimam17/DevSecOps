@@ -19,7 +19,7 @@ for tool in "$@"; do
       gh_dl rhysd/actionlint "actionlint_${v}_linux_amd64.tar.gz" "v$v"; tar -xzf "$tmp/actionlint_${v}_linux_amd64.tar.gz" -C "$BIN" actionlint ;;
     gitleaks) v=8.21.2
       gh_dl gitleaks/gitleaks "gitleaks_${v}_linux_x64.tar.gz" "v$v"; tar -xzf "$tmp/gitleaks_${v}_linux_x64.tar.gz" -C "$BIN" gitleaks ;;
-    trivy) v=0.58.0
+    trivy) v=0.77.0
       gh_dl aquasecurity/trivy "trivy_${v}_Linux-64bit.tar.gz" "v$v"; tar -xzf "$tmp/trivy_${v}_Linux-64bit.tar.gz" -C "$BIN" trivy ;;
     *) echo "unknown tool $tool" >&2; exit 1 ;;
   esac
